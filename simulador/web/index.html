@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BioTilt Rotator Sim</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#E9EEED; --panel:#F7F9F8; --panel2:#EEF3F2; --ink:#15242A; --muted:#5A6B70; --line:#C8D2D1;
+  --accent:#C2600C; --accent-soft:#F4DDC6;
+  --pcb:#1E5F78; --pcb-ink:#E6F2F6; --drv:#2F7A4E; --metal:#7E8B90; --metal-dark:#4D595D;
+  --drum:rgba(120,150,160,.18); --drum-edge:#8FA3A9;
+  --liquid:#D8A63A; --glass:rgba(210,228,232,.85); --cap:#3C7FB0;
+  --led:#FF3B2C; --led-off:rgba(255,80,60,.10); --disp-bg:#1C1413;
+  --ok:#2E7D4F; --warn:#B7791F; --bad:#B3342A;
+  --hi:#C2600C; --lo:#8A989C;
+  --scope-bg:#10201F; --scope-grid:rgba(160,220,200,.12); --tr1:#F5B342; --tr2:#5CC8E0; --tr3:#9BE38A;
+  --serial-bg:#FBFCFC;
+  --fd:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --fb:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --fm:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0E1618; --panel:#152024; --panel2:#1A282C; --ink:#DCE6E5; --muted:#8FA1A4; --line:#2A3B40;
+    --accent:#F0913B; --accent-soft:#3A2614;
+    --pcb:#2A7896; --pcb-ink:#E6F2F6; --drv:#3A9160; --metal:#8C999E; --metal-dark:#5E6B70;
+    --drum:rgba(150,185,195,.12); --drum-edge:#6E858B;
+    --glass:rgba(170,200,208,.55); --cap:#5B9ACB;
+    --ok:#5BBF84; --warn:#E0A94A; --bad:#EE6A5E;
+    --hi:#F0913B; --lo:#6A7B80;
+    --serial-bg:#10191C;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0E1618; --panel:#152024; --panel2:#1A282C; --ink:#DCE6E5; --muted:#8FA1A4; --line:#2A3B40;
+  --accent:#F0913B; --accent-soft:#3A2614;
+  --pcb:#2A7896; --pcb-ink:#E6F2F6; --drv:#3A9160; --metal:#8C999E; --metal-dark:#5E6B70;
+  --drum:rgba(150,185,195,.12); --drum-edge:#6E858B;
+  --glass:rgba(170,200,208,.55); --cap:#5B9ACB;
+  --ok:#5BBF84; --warn:#E0A94A; --bad:#EE6A5E;
+  --hi:#F0913B; --lo:#6A7B80;
+  --serial-bg:#10191C;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--fb);font-size:15px;line-height:1.45;padding-inline:16px;padding-block:20px 48px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--fd);font-weight:700;letter-spacing:.01em;margin:0;text-wrap:balance}
+h1{font-size:34px;line-height:1.05}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+.mono{font-family:var(--fm);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px}
+header.top p{margin:4px 0 0;max-width:62ch;color:var(--muted)}
+.seg-ctl{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg-ctl button{font:600 14px var(--fd);letter-spacing:.04em;padding:8px 14px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.seg-ctl button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.seg-ctl button:focus-visible,button:focus-visible,input:focus-visible,.knob:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fwlabel{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.fwlabel small{font:500 12px var(--fm);color:var(--muted)}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.hero{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:18px}
+@media (max-width:860px){.hero{grid-template-columns:1fr}}
+.stage{position:relative;padding:0;overflow:hidden}
+.stage canvas{display:block;width:100%;height:340px}
+.stage .cap{position:absolute;left:14px;top:12px;display:flex;flex-direction:column;gap:2px}
+.stage .cap b{font:700 20px var(--fd)}
+.stage-foot{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;padding:10px 14px;border-top:1px solid var(--line);background:var(--panel2)}
+.stage-foot label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.stage-foot input[type=range]{width:140px;accent-color:var(--accent)}
+.readouts{display:flex;gap:16px;flex-wrap:wrap}
+.ro{display:flex;flex-direction:column}
+.ro span{font:600 11px var(--fd);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.ro b{font:500 17px var(--fm);font-variant-numeric:tabular-nums}
+
+.front{display:flex;flex-direction:column;gap:16px}
+.disp{background:var(--disp-bg);border-radius:8px;padding:14px 12px 10px;display:flex;flex-direction:column;gap:6px}
+.disp svg{width:100%;height:auto;display:block}
+.disp .dl{display:flex;justify-content:space-between;font:500 11px var(--fm);color:#9b7e7a}
+.knobrow{display:flex;gap:16px;align-items:center}
+.knob{width:124px;height:124px;flex:none;touch-action:none;cursor:grab;border-radius:50%}
+.knob:active{cursor:grabbing}
+.knobinfo{display:flex;flex-direction:column;gap:6px;min-width:0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-family:var(--fm);font-variant-numeric:tabular-nums;text-align:right}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);cursor:pointer}
+.chk input{accent-color:var(--accent)}
+.note{font-size:13px;color:var(--muted);margin:0}
+
+.chain{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;align-items:stretch}
+@media (max-width:980px){.chain{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.chain .arrow{display:none}}
+@media (max-width:560px){.chain{grid-template-columns:1fr}}
+.chain-wrap{display:flex;flex-direction:column;gap:10px}
+.comp{display:flex;flex-direction:column;gap:10px;position:relative}
+.comp .tag{display:inline-flex;align-self:flex-start;font:600 11px var(--fd);letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border-radius:4px;color:#fff}
+.comp h3{font-size:21px;line-height:1.1}
+.chain>.comp{margin-right:14px}
+.chain>.comp:last-child{margin-right:0}
+@media (min-width:981px){
+  .chain>.comp:not(:last-child)::after{content:"";position:absolute;right:-15px;top:34px;width:16px;height:2px;background:var(--line)}
+  .chain>.comp:not(:last-child)::before{content:"";position:absolute;right:-16px;top:30px;border:5px solid transparent;border-left:7px solid var(--line)}
+}
+.pins{display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+.pin{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center;padding:3px 0;border-bottom:1px dashed var(--line)}
+.pin:last-child{border-bottom:0}
+.pin code{font:500 12px var(--fm);color:var(--muted)}
+.lvl{font:500 11.5px var(--fm);padding:1px 7px;border-radius:10px;background:var(--panel2);color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.lvl.hi{background:var(--accent-soft);color:var(--hi)}
+.lvl.pulse{background:var(--accent);color:#fff}
+.ms{display:flex;gap:8px}
+.ms button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--ink);cursor:pointer;font:600 12px var(--fd);letter-spacing:.05em}
+.ms button .sw{width:16px;height:26px;border-radius:3px;background:var(--line);position:relative}
+.ms button .sw::after{content:"";position:absolute;left:2px;right:2px;height:11px;border-radius:2px;background:var(--metal-dark);bottom:2px;transition:bottom .12s}
+.ms button[aria-pressed="true"] .sw{background:var(--drv)}
+.ms button[aria-pressed="true"] .sw::after{bottom:13px;background:#fff}
+.ms button small{font:500 10.5px var(--fm);color:var(--muted)}
+.alert{font-size:12.5px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);line-height:1.35}
+.alert.warn{border-color:var(--warn);color:var(--ink)}
+.alert.warn b{color:var(--warn)}
+.alert.bad{border-color:var(--bad)}
+.alert.bad b{color:var(--bad)}
+.alert.ok b{color:var(--ok)}
+
+.lower{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px}
+@media (max-width:860px){.lower{grid-template-columns:1fr}}
+.scope{display:flex;flex-direction:column;gap:10px}
+.scope canvas{width:100%;height:230px;display:block;border-radius:6px;background:var(--scope-bg)}
+.scope .meas{display:flex;flex-wrap:wrap;gap:6px 16px;font:500 12.5px var(--fm);color:var(--muted)}
+.scope .meas b{color:var(--ink);font-weight:500}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.serial{display:flex;flex-direction:column;gap:8px}
+.log{height:230px;overflow-y:auto;background:var(--serial-bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font:12px/1.55 var(--fm);white-space:pre-wrap;word-break:break-word}
+.log .ts{color:var(--muted)}
+.log .tx{color:var(--accent)}
+.sendrow{display:flex;gap:8px}
+.sendrow input{flex:1;min-width:0;font:14px var(--fm);padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.btn{font:600 14px var(--fd);letter-spacing:.05em;padding:8px 14px;border-radius:6px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.quick{display:flex;gap:6px;flex-wrap:wrap}
+.quick button{font:500 12px var(--fm);padding:4px 9px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+
+.mux{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px}
+@media (max-width:760px){.mux{grid-template-columns:1fr}}
+.muxtbl{overflow-x:auto}
+.muxtbl table{border-collapse:collapse;width:100%;font:12.5px var(--fm);font-variant-numeric:tabular-nums}
+.muxtbl th,.muxtbl td{padding:5px 6px;text-align:center;border-bottom:1px solid var(--line)}
+.muxtbl th{font:600 11px var(--fd);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.muxtbl td.h{color:var(--hi);font-weight:500}
+.muxtbl td.l{color:var(--lo)}
+.muxtbl tr.act td{background:var(--accent-soft)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion: reduce){.ms button .sw::after{transition:none}}
+</style>
+
+<style>
+select{font:500 13px var(--fm);padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.status{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font:500 12.5px var(--fm);color:var(--muted)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--lo);margin-right:6px;vertical-align:1px}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.buildlog{margin:0;max-height:260px;overflow:auto;background:var(--serial-bg);border:1px solid var(--bad);border-radius:6px;padding:10px;font:12px/1.5 var(--fm);white-space:pre-wrap}
+.fwctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+:root{--mj-bb:#f1efe8;--mj-bb-edge:#d6d2c4;--mj-bb-channel:#e2dfd4;--mj-bb-text:#9a968a;--mj-hole:#3b3a36;--mj-case:#e7ecec;--mj-btn:#d5dcdc;--mj-bg:#dfe6e5}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--mj-bb:#e9e6dc;--mj-bb-edge:#bdb8a8;--mj-case:#223036;--mj-btn:#34464c;--mj-bg:#0b1214}}
+:root[data-theme="dark"]{--mj-bb:#e9e6dc;--mj-bb-edge:#bdb8a8;--mj-case:#223036;--mj-btn:#34464c;--mj-bg:#0b1214}
+.mj{display:flex;flex-direction:column;gap:12px}
+.mj-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+.mj-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mj-colors{display:flex;gap:5px}
+.mj-colors button{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.mj-colors button.on{outline:2px solid var(--accent);outline-offset:2px}
+.mj-work{position:relative;overflow:hidden;background:var(--mj-bg);border:1px solid var(--line);border-radius:8px}
+.mj-scale{position:absolute;left:0;top:0;transform-origin:0 0}
+.mj-tag{font:600 8px var(--fm);color:#e6f2f6;background:#1e5f78;padding:1px 4px;border-radius:2px;pointer-events:none}
+.mj-hot{fill:transparent;stroke:transparent;stroke-width:1.4;cursor:crosshair}
+.mj-hot:hover{fill:rgba(240,145,59,.35);stroke:var(--accent)}
+.mj-hot.net{stroke:#2e9be6;fill:rgba(46,155,230,.25)}
+.mj-hot.pin{cursor:not-allowed}
+.mj-wire .hit{pointer-events:stroke;cursor:pointer}
+.mj-wire.sel path:nth-child(3){stroke-width:5}
+.mj-wire.sel path:nth-child(2){stroke:var(--accent);stroke-width:8}
+.mj-pulse{display:none}
+.mj-wire.pulse .mj-pulse{display:inline;animation:mjflow .5s linear infinite}
+@keyframes mjflow{to{stroke-dashoffset:-12}}
+@media (prefers-reduced-motion: reduce){.mj-wire.pulse .mj-pulse{animation:none}}
+.mj-psu .mj-btn{pointer-events:all;cursor:pointer}
+.mj-tip{position:absolute;z-index:10;max-width:250px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12px/1.4 var(--fb);box-shadow:0 4px 14px rgba(0,0,0,.15);pointer-events:none;display:flex;flex-direction:column;gap:2px}
+.mj-tip b{font:600 12px var(--fm)}
+.mj-msg{font-size:13px;color:var(--muted);min-height:1.4em;margin:0}
+.mj-msg.bad{color:var(--bad)}
+.mj-checks{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;font-size:13px}
+@media (max-width:760px){.mj-checks{grid-template-columns:1fr}}
+.mj-checks li{display:flex;gap:8px;align-items:flex-start;line-height:1.35}
+.mj-checks li span{flex:none;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:700 11px var(--fm);color:#fff;margin-top:1px}
+.mj-checks li.ok span{background:var(--ok)}.mj-checks li.bad span{background:var(--bad)}.mj-checks li.warn span{background:var(--warn)}
+.ms button{cursor:default}
+.mj-3d{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--mj-bg)}
+.mj-3d canvas{display:block;width:100%;height:100%;touch-action:none}
+.mj-3d .mj-tip{position:absolute}
+.tut{display:flex;flex-direction:column;gap:10px;border-color:var(--accent)}
+.tut-head{display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:space-between;align-items:center}
+.tut-id{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.tut-fase{font:600 12px var(--fd);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);padding:3px 8px;border-radius:4px}
+.tut-prog{display:flex;gap:10px;align-items:center;font-size:12px}
+.tut-bar{width:160px;height:6px;border-radius:3px;background:var(--panel2);border:1px solid var(--line);overflow:hidden}
+.tut-bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.tut-titulo{font-size:26px;line-height:1.1}
+.tut-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;align-items:start}
+@media (max-width:860px){.tut-body{grid-template-columns:1fr}}
+.tut-main{display:flex;flex-direction:column;gap:12px}
+.tut-hacer{font-size:15.5px}
+.tut-hacer p{margin:8px 0 0}
+.tut-hacer ul{margin:6px 0 0;padding-left:20px}
+.tut-tip,.tut-sug{font-size:13px;color:var(--muted)}
+.tut-estado{font-size:14px;padding:8px 10px;border-radius:6px;border:1px dashed var(--line);color:var(--muted)}
+.tut-estado.ok{border-style:solid;border-color:var(--ok);color:var(--ink)}
+.tut-estado.ok b{color:var(--ok)}
+.tut-estado.bad{border-style:solid;border-color:var(--bad);color:var(--ink)}
+.tut-estado.bad b{color:var(--bad)}
+.tut-btns{display:flex;gap:8px;flex-wrap:wrap}
+.tut-btns .btn:disabled{opacity:.45;cursor:not-allowed}
+#tutSig.pulse{box-shadow:0 0 0 0 var(--accent);animation:tutpulse 1.4s ease-out infinite}
+@keyframes tutpulse{to{box-shadow:0 0 0 10px transparent}}
+@media (prefers-reduced-motion: reduce){#tutSig.pulse{animation:none}.tut-bar i{transition:none}}
+.tut-foot{display:flex;gap:16px;flex-wrap:wrap}
+.tut-link{background:none;border:0;padding:0;font:500 13px var(--fb);color:var(--muted);text-decoration:underline;cursor:pointer}
+.tut-conceptos{display:flex;flex-direction:column;gap:8px}
+.tut-concepto{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:14px}
+.tut-concepto summary{cursor:pointer;font:600 16px var(--fd);display:flex;gap:8px;align-items:center;list-style:none}
+.tut-concepto summary::-webkit-details-marker{display:none}
+.tut-concepto summary::after{content:"+";margin-left:auto;color:var(--muted);font-family:var(--fm)}
+.tut-concepto[open] summary::after{content:"−"}
+.tut-concepto>div{margin-top:6px}
+.tut-concepto ul{margin:6px 0 0;padding-left:20px}
+.tut-chip{font:600 10.5px var(--fd);letter-spacing:.08em;text-transform:uppercase;color:#fff;background:var(--accent);padding:2px 6px;border-radius:3px}
+.tut-code{background:var(--serial-bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:12.5px/1.45 var(--fm);margin:6px 0 0;white-space:pre-wrap;overflow-x:auto}
+.tut-tabla{border-collapse:collapse;font:12.5px var(--fm);margin-top:6px;width:100%}
+.tut-tabla th,.tut-tabla td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:center}
+.tut-tabla th{font:600 11px var(--fd);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tut-tabla tr.act td{background:var(--accent-soft)}
+code{font-family:var(--fm);font-size:.92em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>BioTilt Rotator · Simulador</h1>
+      <p>Arma el circuito cable por cable y prueba el firmware real sin riesgo de quemar nada. Si editas un .cpp de <span class="mono">firmware/src/</span> y lo guardas, la simulación se recompila y se reinicia sola.</p>
+    </div>
+    <div class="fwlabel">
+      <small>firmware/src/</small>
+      <div class="fwctl">
+        <select id="src" aria-label="Archivo de firmware"></select>
+        <button class="btn ghost" id="restart">Reiniciar (RESET)</button>
+      </div>
+    </div>
+  </header>
+  <div class="status">
+    <span><span class="dot" id="connDot"></span><span id="connTxt">conectando…</span></span>
+    <span id="buildTxt">—</span>
+    <span id="speedTxt">—</span>
+    <span id="clockTxt">—</span>
+  </div>
+  <pre class="buildlog" id="buildLog" hidden></pre>
+
+  <section class="panel tut" id="tut" aria-label="Armado guiado">
+    <div class="tut-head">
+      <div class="tut-id"><h2>Armado guiado</h2><span class="tut-fase" id="tutFase"></span></div>
+      <div class="tut-prog"><span class="mono" id="tutNum"></span><div class="tut-bar"><i id="tutBar"></i></div><span class="muted mono" id="tutTotal"></span></div>
+    </div>
+    <h3 class="tut-titulo" id="tutTitulo"></h3>
+    <div class="tut-body">
+      <div class="tut-main">
+        <div class="tut-hacer" id="tutHacer"></div>
+        <div class="tut-estado" id="tutEstado" aria-live="polite"></div>
+        <div class="tut-btns">
+          <button class="btn ghost" id="tutAnt" type="button">← Anterior</button>
+          <button class="btn ghost" id="tutAuto" type="button">Hazlo por mí</button>
+          <button class="btn" id="tutSig" type="button">Siguiente →</button>
+        </div>
+        <div class="tut-foot">
+          <button class="tut-link" id="tutPend" type="button">Ir al primer paso pendiente</button>
+          <button class="tut-link" id="tutReset" type="button">Empezar de cero</button>
+        </div>
+      </div>
+      <div class="tut-conceptos" id="tutConceptos"></div>
+    </div>
+  </section>
+
+  <section class="panel mj" aria-label="Montaje en protoboard">
+    <div class="mj-bar">
+      <div><h2>Montaje en protoboard</h2><p class="mj-msg" id="mjMsg">Cargando piezas…</p></div>
+      <div class="mj-tools">
+        <div class="seg-ctl" role="group" aria-label="Vista del montaje"><button id="mjV3" type="button" aria-pressed="true">3D</button><button id="mjV2" type="button" aria-pressed="false">2D</button></div>
+        <button class="btn ghost" id="mjCam" type="button">Centrar cámara</button>
+        <span class="muted" style="font-size:12px">Color</span><div class="mj-colors" id="mjColors"></div>
+        <button class="btn ghost" id="mjDel" type="button" disabled>Quitar cable</button>
+        <button class="btn ghost" id="mjClear" type="button">Quitar todos</button>
+        <button class="btn ghost" id="mjRef" type="button">Cablear todo de una vez</button>
+        <span class="mono muted" id="mjCount" style="font-size:12px">0 cables</span>
+      </div>
+    </div>
+    <div class="mj-3d" id="mj3d"></div>
+    <div class="mj-work" id="mjWork" hidden><div class="mj-scale" id="mjScale"></div><div class="mj-tip" id="mjTip" hidden></div></div>
+    <p class="note"><span id="mjHelp3d">En 3D: arrastra para girar la cámara, rueda para acercar y clic derecho para desplazar. </span>Clic en un agujero y luego en otro para tender un cable. Las columnas de 5 agujeros (a–e y f–j) y los rieles están conectados por dentro. Clic sobre un cable para seleccionarlo; Supr o doble clic lo quita. La fuente se enciende y se ajusta haciendo clic en ella; la perilla del potenciómetro se gira arrastrando.</p>
+    <ul class="mj-checks" id="mjChecks" aria-live="polite"></ul>
+  </section>
+
+  <section class="hero">
+    <div class="panel stage">
+      <canvas id="rotor" aria-label="Vista lateral del rotador inclinado con tubos"></canvas>
+      <div class="cap"><b id="stateTitle">Detenido</b><span class="muted mono" id="stateSub">sin pulsos en STEP</span></div>
+      <div class="stage-foot">
+        <div class="readouts">
+          <div class="ro"><span>RPM según firmware</span><b id="roCmd">0.0</b></div>
+          <div class="ro"><span>RPM real eje</span><b id="roReal">0.00</b></div>
+          <div class="ro"><span>Vueltas</span><b id="roTurns">0.00</b></div>
+        </div>
+        <label for="tilt">Inclinación <input id="tilt" type="range" min="10" max="80" value="30"> <span class="mono" id="tiltV">30°</span></label>
+      </div>
+    </div>
+
+    <div class="panel front">
+      <div class="hd"><h2>Panel frontal</h2><span class="muted mono" style="font-size:12px">lo que tu código enciende</span></div>
+      <div class="disp">
+        <svg id="seg7" viewBox="0 0 280 110" aria-label="Display de 7 segmentos"></svg>
+        <div class="dl"><span>D1</span><span>D2</span><span>D3</span><span>D4</span></div>
+      </div>
+      <div class="knobrow">
+        <svg class="knob" id="knob" viewBox="0 0 124 124" tabindex="0" role="slider" aria-label="Potenciómetro A0" aria-valuemin="0" aria-valuemax="4095" aria-valuenow="2457"></svg>
+        <div class="knobinfo">
+          <dl class="kv">
+            <dt>Posición (cuentas)</dt><dd id="kPos">2457</dd>
+            <dt>Voltaje en A0</dt><dd id="kV">1.98 V</dd>
+            <dt>Último analogRead()</dt><dd id="kAdc">—</dd>
+          </dl>
+          <label class="chk"><input type="checkbox" id="noise" checked> Ruido del ADC (σ = 6 cuentas)</label>
+        </div>
+      </div>
+      <p class="note">Gira la perilla (arrastra o usa ← →). Lo que pase con esa lectura lo decide tu firmware.</p>
+    </div>
+  </section>
+
+  <section class="chain-wrap">
+    <h2>Cadena de señal</h2>
+    <div class="chain">
+      <div class="panel comp">
+        <span class="tag" style="background:var(--metal-dark)">Entrada</span>
+        <h3>Potenciómetro</h3>
+        <div class="pins">
+          <div class="pin"><code>3V3</code><span>extremo alto</span><span class="lvl hi">3.30 V</span></div>
+          <div class="pin"><code>A0</code><span>cursor</span><span class="lvl" id="pA0v">—</span></div>
+          <div class="pin"><code>GND</code><span>extremo bajo</span><span class="lvl">0 V</span></div>
+        </div>
+        <p class="note">El simulador responde a <span class="mono">analogRead(A0)</span> con esta posición más ruido. Cada lectura cuesta 10 µs de tiempo virtual.</p>
+      </div>
+
+      <div class="panel comp">
+        <span class="tag" style="background:var(--pcb)">MCU</span>
+        <h3>Arduino Nano ESP32</h3>
+        <div class="pins">
+          <div class="pin"><code>D2</code><span>STEP</span><span class="lvl" id="pD2">LOW</span></div>
+          <div class="pin"><code>D3</code><span>DIR</span><span class="lvl" id="pD3">LOW</span></div>
+          <div class="pin"><code>D4</code><span>EN</span><span class="lvl" id="pD4">LOW</span></div>
+          <div class="pin"><code>D5–12</code><span>segm. a–g, dp</span><span class="lvl" id="pSeg">—</span></div>
+          <div class="pin"><code>D13,A1–3</code><span>comunes díg.</span><span class="lvl" id="pDig">—</span></div>
+        </div>
+        <p class="note mono" id="mcuLoop">ejecutando —</p>
+      </div>
+
+      <div class="panel comp">
+        <span class="tag" style="background:var(--drv)">Driver</span>
+        <h3>A4988 · HW-434</h3>
+        <div class="ms" role="group" aria-label="Pines de microstepping">
+          <button id="ms1" aria-pressed="true"><span class="sw"></span>MS1<small id="ms1v">3V3</small></button>
+          <button id="ms2" aria-pressed="true"><span class="sw"></span>MS2<small id="ms2v">3V3</small></button>
+          <button id="ms3" aria-pressed="true"><span class="sw"></span>MS3<small id="ms3v">3V3</small></button>
+        </div>
+        <dl class="kv">
+          <dt>Modo hardware</dt><dd id="dMode">1/16 paso</dd>
+          <dt>MICROPASOS en código</dt><dd id="dFw">—</dd>
+          <dt>Pulsos/vuelta</dt><dd id="dPpr">3200</dd>
+        </dl>
+        <div class="alert ok" id="msAlert">—</div>
+      </div>
+
+      <div class="panel comp">
+        <span class="tag" style="background:var(--metal)">Actuador</span>
+        <h3>NEMA 17</h3>
+        <dl class="kv">
+          <dt>Ángulo por paso</dt><dd>1.8°</dd>
+          <dt>Ángulo por pulso</dt><dd id="mDeg">0.1125°</dd>
+          <dt>Pulsos/s</dt><dd id="mPps">0</dd>
+          <dt>Pulsos netos</dt><dd id="mNet">0</dd>
+          <dt>Ángulo del eje</dt><dd id="mAng">0.0°</dd>
+        </dl>
+        <div class="alert" id="motAlert">—</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lower">
+    <div class="panel scope">
+      <div class="hd"><h2>Osciloscopio · D2 / D3 / D4</h2><span class="mono muted" style="font-size:12px" id="scDiv">—</span></div>
+      <canvas id="scope" aria-label="Formas de onda de STEP, DIR y EN"></canvas>
+      <div class="meas">
+        <span>medio periodo <b id="scHalf">—</b></span>
+        <span>f STEP <b id="scF">—</b></span>
+        <span>periodo por paso <b id="scPer">—</b></span>
+      </div>
+    </div>
+
+    <div class="panel serial">
+      <div class="hd"><h2>Monitor serie · 115200</h2><button class="btn ghost" id="clr" style="padding:4px 10px;font-size:12px">Limpiar</button></div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <form class="sendrow" id="sendForm">
+        <input id="sendIn" autocomplete="off" placeholder="Texto para Serial, ej: 30" aria-label="Enviar por el puerto serie">
+        <button class="btn" type="submit">Enviar</button>
+      </form>
+      <div class="quick" id="quick">
+        <button data-v="12">12</button><button data-v="30">30</button><button data-v="-30">-30</button><button data-v="60">60</button><button data-v="0">0</button><button data-v="75">75</button><button data-v="abc">abc</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="hd" style="margin-bottom:12px"><h2>Pines del display</h2><span class="muted mono" style="font-size:12px">último patrón escrito con el común en LOW</span></div>
+    <div class="mux">
+      <div>
+        <p class="note" style="margin-bottom:8px">El simulador mira los pines físicos: cada vez que el común de un dígito está en LOW guarda los niveles de D5–D12. Un dígito que no se refresca en 50 ms se ve apagado, como en el display real.</p>
+        <p class="note">Si cambias el cableado en el código (por ejemplo <span class="mono">DISPLAY_ANODO_COMUN</span>), el display simulado reacciona igual que el hardware de este proyecto.</p>
+      </div>
+      <div class="muxtbl">
+        <table>
+          <thead><tr><th>Díg.</th><th>Común</th><th>a</th><th>b</th><th>c</th><th>d</th><th>e</th><th>f</th><th>g</th><th>dp</th></tr></thead>
+          <tbody id="muxBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module">
+import { init3d } from './montaje3d.js';
+window.__init3d = init3d; window.dispatchEvent(new Event('m3d-ready'));
+</script>
+<script src="vendor/wokwi-elements.bundle.min.js"></script>
+<script src="montaje.js"></script>
+<script src="tutorial.js"></script>
+<script>
+(() => {
+const $=id=>document.getElementById(id);
+const DIG_PINS=['D13','A1','A2','A3'];
+const S={ms:[1,1,1],tilt:30,pot:2457,fwMicro:null,current:'',
+  tele:null,teleAt:0,lastPul:null,angle:0,rate:0,stalled:false,connected:false,
+  psu:{on:false,v:12},wires:[]};
+const hwMicro=()=>{const[a,b,c]=S.ms;if(!a&&!b&&!c)return 1;if(a&&!b&&!c)return 2;if(!a&&b&&!c)return 4;if(a&&b&&!c)return 8;if(a&&b&&c)return 16;return null;};
+const post=(path,body)=>fetch(path,{method:'POST',body:String(body)}).catch(()=>{});
+
+// ---------- monitor serie ----------
+const logEl=$('log');let logLines=0;
+function stamp(t){const s=Math.floor(t/1000);return `${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}.${String(t%1000).padStart(3,'0')}`;}
+function println(t,msg,cls){
+  const d=document.createElement('div');const ts=document.createElement('span');ts.className='ts';ts.textContent=(t==null?'            ':stamp(t))+' -> ';
+  const m=document.createElement('span');if(cls)m.className=cls;m.textContent=msg;d.append(ts,m);
+  const atBottom=logEl.scrollHeight-logEl.scrollTop-logEl.clientHeight<30;
+  logEl.append(d);logLines++;while(logLines>400){logEl.firstChild.remove();logLines--;}
+  if(atBottom)logEl.scrollTop=logEl.scrollHeight;
+}
+
+// ---------- conexión con el servidor ----------
+function setConn(ok,txt){$('connDot').className='dot '+(ok?'ok':'bad');$('connTxt').textContent=txt;}
+const es=new EventSource('/events');
+es.onopen=()=>setConn(true,'conectado a simulador/server.py');
+es.onerror=()=>setConn(false,'sin conexión: ¿está corriendo python3 simulador/server.py?');
+es.onmessage=e=>{
+  const ev=JSON.parse(e.data);
+  if(ev.type==='hello'){
+    const sel=$('src');sel.innerHTML='';ev.sources.forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;sel.append(o);});
+    sel.value=ev.current;S.current=ev.current;S.fwMicro=ev.fwMicro;$('noise').checked=ev.noise;
+    if(ev.build.ok){$('buildTxt').textContent='compilado ✓';$('buildLog').hidden=true;}
+    else{$('buildTxt').textContent='error de compilación';$('buildLog').hidden=false;$('buildLog').textContent=ev.build.log;}
+  } else if(ev.type==='building'){
+    $('buildTxt').textContent='compilando '+ev.current+'…';
+  } else if(ev.type==='reset'){
+    S.tele=null;S.lastPul=null;S.angle=0;S.rate=0;logEl.textContent='';logLines=0;
+    println(null,'--- '+S.current+' reiniciado ---','tx');
+  } else if(ev.type==='serial'){
+    println(ev.t,ev.text);
+  } else if(ev.type==='tele'){
+    onTele(ev);
+  } else if(ev.type==='exit'){
+    $('buildTxt').textContent='el programa terminó (código '+ev.code+')';
+  }
+};
+
+function pulseRate(t){return t.half>0?1e6/(2*t.half):t.hz;}
+function onTele(t){
+  const mj=M.evaluate(t),mot=mj.motor;
+  const hw=mot.micro;
+  const pps=pulseRate(t);
+  S.stalled=mot.ok&&pps/hw>1400;
+  const turning=mot.ok&&!S.stalled;
+  if(S.lastPul!==null&&turning) S.angle+=(t.pul-S.lastPul)*mot.sign*360/(200*hw);
+  else if(mot.vibrate&&t.half>0) S.angle+=(Math.random()-.5)*1.5;
+  S.lastPul=t.pul;
+  S.rate=turning&&t.half>0?mot.sign*pps*360/(200*hw):0; // grados por segundo
+  S.tele=t;S.teleAt=performance.now();
+}
+
+// ---------- display 7 segmentos ----------
+const seg7=$('seg7');const SVGNS='http://www.w3.org/2000/svg';const segEls=[];
+(function(){const W=54,H=90,T=9;
+  const polys={a:[[T*.6,0],[W-T*.6,0],[W-T*1.4,T],[T*1.4,T]],b:[[W,T*.6],[W,H/2-T*.4],[W-T,H/2-T*.9],[W-T,T*1.3]],
+    c:[[W,H/2+T*.4],[W,H-T*.6],[W-T,H-T*1.3],[W-T,H/2+T*.9]],d:[[T*1.4,H-T],[W-T*1.4,H-T],[W-T*.6,H],[T*.6,H]],
+    e:[[0,H/2+T*.4],[T,H/2+T*.9],[T,H-T*1.3],[0,H-T*.6]],f:[[0,T*.6],[T,T*1.3],[T,H/2-T*.9],[0,H/2-T*.4]],
+    g:[[T*.8,H/2],[T*1.5,H/2-T/2],[W-T*1.5,H/2-T/2],[W-T*.8,H/2],[W-T*1.5,H/2+T/2],[T*1.5,H/2+T/2]]};
+  for(let i=0;i<4;i++){const g=document.createElementNS(SVGNS,'g');g.setAttribute('transform',`translate(${18+i*66},10) skewX(-6)`);const arr=[];
+    for(const k of 'abcdefg'){const p=document.createElementNS(SVGNS,'polygon');p.setAttribute('points',polys[k].map(([x,y])=>`${x+3},${y}`).join(' '));g.append(p);arr.push(p);}
+    const dp=document.createElementNS(SVGNS,'circle');dp.setAttribute('cx',W+11);dp.setAttribute('cy',H-4);dp.setAttribute('r',5);g.append(dp);arr.push(dp);
+    seg7.append(g);segEls.push(arr);}})();
+function renderDisplay(){const d=(S.mj&&S.mj.disp)||[];
+  for(let i=0;i<4;i++)for(let k=0;k<8;k++){const on=d[i*8+k];
+    segEls[i][k].setAttribute('fill',on?'var(--led)':'var(--led-off)');segEls[i][k].style.filter=on?'drop-shadow(0 0 3px rgba(255,60,40,.7))':'none';}}
+const muxBody=$('muxBody');
+function renderMux(){const dig=S.tele?S.tele.dig:[0,0,0,0];let html='';
+  for(let i=0;i<4;i++){html+=`<tr><td>D${i+1}</td><td class="${dig[i]?'h':'l'}">${DIG_PINS[i]}</td>`;
+    for(let k=0;k<8;k++){const v=(dig[i]>>k)&1;html+=`<td class="${v?'h':'l'}">${v?'H':'L'}</td>`;}html+='</tr>';}
+  if(muxBody.innerHTML!==html)muxBody.innerHTML=html;}
+
+// ---------- perilla ----------
+const knob=$('knob');
+knob.innerHTML=`<circle cx="62" cy="62" r="58" fill="var(--panel2)" stroke="var(--line)"/><g id="ticks"></g>
+  <circle cx="62" cy="62" r="40" fill="var(--metal-dark)"/><circle cx="62" cy="62" r="36" fill="var(--metal)"/>
+  <line id="kptr" x1="62" y1="62" x2="62" y2="30" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  <text x="18" y="118" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--muted)">0</text>
+  <text x="86" y="118" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--muted)">4095</text>`;
+(function(){const g=knob.querySelector('#ticks');let s='';for(let i=0;i<=12;i++){const a=(-135+i*22.5)*Math.PI/180;const r1=48,r2=i%6===0?56:52;
+  s+=`<line x1="${62+r1*Math.sin(a)}" y1="${62-r1*Math.cos(a)}" x2="${62+r2*Math.sin(a)}" y2="${62-r2*Math.cos(a)}" stroke="var(--muted)" stroke-width="${i%6===0?2:1}"/>`;}g.innerHTML=s;})();
+let potTimer=null;
+function setPot(v){S.pot=Math.max(0,Math.min(4095,Math.round(v)));M.setPotKnob(S.pot);M.evaluate(S.tele);} // A0 lo calcula el montaje según los cables
+function renderKnob(){knob.querySelector('#kptr').setAttribute('transform',`rotate(${-135+S.pot/4095*270} 62 62)`);knob.setAttribute('aria-valuenow',S.pot);}
+let dragging=false;
+function knobFromEvent(e){const r=knob.getBoundingClientRect();const x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+  const a=Math.max(-135,Math.min(135,Math.atan2(x,-y)*180/Math.PI));setPot((a+135)/270*4095);}
+knob.addEventListener('pointerdown',e=>{dragging=true;knob.setPointerCapture(e.pointerId);knobFromEvent(e);});
+knob.addEventListener('pointermove',e=>{if(dragging)knobFromEvent(e);});
+knob.addEventListener('pointerup',()=>dragging=false);
+knob.addEventListener('keydown',e=>{const st=e.shiftKey?205:41;
+  if(e.key==='ArrowRight'||e.key==='ArrowUp'){setPot(S.pot+st);e.preventDefault();}
+  if(e.key==='ArrowLeft'||e.key==='ArrowDown'){setPot(S.pot-st);e.preventDefault();}
+  if(e.key==='Home'){setPot(0);e.preventDefault();}if(e.key==='End'){setPot(4095);e.preventDefault();}});
+
+// ---------- controles ----------
+$('src').onchange=e=>{S.current=e.target.value;post('/fw',e.target.value);};
+$('restart').onclick=()=>post('/restart','');
+['ms1','ms2','ms3'].forEach(id=>{$(id).onclick=()=>{$('mjMsg').textContent='MS1–MS3 se cambian con cables: únelos al riel de 3.3 V (H) o déjalos libres (L).';$('mjWork').scrollIntoView({behavior:'smooth',block:'center'});};});
+$('noise').onchange=e=>post('/noise',e.target.checked?1:0);
+$('tilt').oninput=e=>{S.tilt=+e.target.value;$('tiltV').textContent=S.tilt+'°';};
+function sendSerial(v){println(S.tele?S.tele.t:null,v,'tx');post('/serial',v);}
+$('sendForm').addEventListener('submit',e=>{e.preventDefault();const v=$('sendIn').value;if(v.length){sendSerial(v);$('sendIn').value='';}});
+$('quick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)sendSerial(b.dataset.v);});
+$('clr').onclick=()=>{logEl.textContent='';logLines=0;};
+
+// ---------- colores ----------
+let C={};
+function readColors(){const cs=getComputedStyle(document.documentElement);
+  for(const k of ['bg','panel','panel2','ink','muted','line','accent','metal','metal-dark','drum','drum-edge','liquid','glass','cap','scope-grid','tr1','tr2','tr3'])C[k]=cs.getPropertyValue('--'+k).trim();}
+readColors();matchMedia('(prefers-color-scheme: dark)').addEventListener('change',readColors);
+function fitCanvas(cv){const r=cv.getBoundingClientRect();const d=window.devicePixelRatio||1;const w=Math.round(r.width*d),h=Math.round(r.height*d);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}const ctx=cv.getContext('2d');ctx.setTransform(d,0,0,d,0,0);return[ctx,r.width,r.height];}
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+
+// ---------- rotor ----------
+const rotor=$('rotor');
+function drawRotor(){
+  const [ctx,W,H]=fitCanvas(rotor);
+  ctx.clearRect(0,0,W,H);
+  const small=W<520;
+  const baseY=H-34;
+  // mesa de incubadora
+  ctx.fillStyle=C.line;ctx.fillRect(0,baseY,W,2);
+  ctx.strokeStyle=C.line;ctx.lineWidth=1;
+  for(let x=-20;x<W;x+=18){ctx.beginPath();ctx.moveTo(x,baseY+2);ctx.lineTo(x+10,baseY+14);ctx.stroke();}
+  const t=S.tilt*Math.PI/180;
+  const L=Math.min(small?W*0.62:W*0.5,380), R=small?34:46;
+  const px=small?W*0.2:W*0.2, py=baseY-40;
+  // base y soporte
+  ctx.fillStyle=C['metal-dark'];rr(ctx,px-70,baseY-12,small?W*0.7:L*0.9+70,12,3);ctx.fill();
+  ctx.fillStyle=C.metal;ctx.beginPath();ctx.moveTo(px-26,baseY-12);ctx.lineTo(px+10,baseY-12);ctx.lineTo(px,py);ctx.lineTo(px-14,py);ctx.closePath();ctx.fill();
+  ctx.save();ctx.translate(px,py);ctx.rotate(-t);
+  // motor NEMA17
+  ctx.fillStyle=C['metal-dark'];rr(ctx,-62,-26,50,52,4);ctx.fill();
+  ctx.fillStyle=C.metal;ctx.fillRect(-50,-26,4,52);ctx.fillRect(-30,-26,4,52);
+  ctx.fillStyle=C.ink;ctx.globalAlpha=.5;ctx.fillRect(-12,-5,14,10);ctx.globalAlpha=1;
+  // tambor
+  const x0=4, a=S.angle*Math.PI/180, N=8, rT=R*0.66;
+  const tubes=[];for(let i=0;i<N;i++){const ph=i*2*Math.PI/N+a;tubes.push({y:rT*Math.cos(ph),z:Math.sin(ph),i});}
+  tubes.sort((p,q)=>p.z-q.z);
+  const drawTube=(tb)=>{
+    const tw=small?8:11, tx=x0+L*0.06, tl=L*0.86;
+    ctx.globalAlpha=tb.z<0?0.35+0.3*(1+tb.z):1;
+    ctx.fillStyle=C.glass;rr(ctx,tx,tb.y-tw/2,tl,tw,tw/2);ctx.fill();
+    ctx.fillStyle=C.liquid;rr(ctx,tx+1,tb.y-tw/2+1.5,tl*0.42,tw-3,(tw-3)/2);ctx.fill();
+    ctx.fillStyle=C.cap;rr(ctx,tx+tl-2,tb.y-tw/2-1.5,small?10:14,tw+3,2);ctx.fill();
+    ctx.globalAlpha=1;
+  };
+  tubes.filter(t=>t.z<0).forEach(drawTube);
+  ctx.fillStyle=C.drum;ctx.fillRect(x0,-R,L,2*R);
+  ctx.strokeStyle=C['drum-edge'];ctx.lineWidth=1.5;ctx.strokeRect(x0,-R,L,2*R);
+  // marca de rotación sobre el tambor
+  const mk=Math.cos(a)*R, mz=Math.sin(a);
+  ctx.strokeStyle=C.accent;ctx.lineWidth=2;ctx.globalAlpha=mz<0?0.25:0.9;ctx.setLineDash([6,5]);
+  ctx.beginPath();ctx.moveTo(x0,mk);ctx.lineTo(x0+L,mk);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+  tubes.filter(t=>t.z>=0).forEach(drawTube);
+  // placas extremas
+  ctx.fillStyle=C['metal-dark'];ctx.fillRect(x0-3,-R-4,6,2*R+8);ctx.fillRect(x0+L-3,-R-4,6,2*R+8);
+  // eje
+  ctx.strokeStyle=C.ink;ctx.globalAlpha=.35;ctx.setLineDash([3,4]);ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(-70,0);ctx.lineTo(x0+L+40,0);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+  ctx.restore();
+  // arco de inclinación
+  ctx.strokeStyle=C.muted;ctx.lineWidth=1;ctx.beginPath();ctx.arc(px,py,small?70:96,-t,0);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+(small?80:108),py);ctx.stroke();
+  ctx.fillStyle=C.muted;ctx.font='12px "IBM Plex Mono",monospace';ctx.fillText(S.tilt+'°',px+(small?74:100),py-8);
+  // vista axial
+  const cx=W-(small?52:80), cy=small?120:90, cr=small?36:52;
+  ctx.fillStyle=C.panel2;ctx.strokeStyle=C['drum-edge'];ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(cx,cy,cr,0,2*Math.PI);ctx.fill();ctx.stroke();
+  for(let i=0;i<N;i++){const ph=i*2*Math.PI/N+a;const tx=cx+cr*0.66*Math.sin(ph),ty=cy-cr*0.66*Math.cos(ph);
+    ctx.fillStyle=C.cap;ctx.beginPath();ctx.arc(tx,ty,small?5:7,0,2*Math.PI);ctx.fill();}
+  ctx.strokeStyle=C.accent;ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+cr*Math.sin(a),cy-cr*Math.cos(a));ctx.stroke();
+  ctx.fillStyle=C.ink;ctx.beginPath();ctx.arc(cx,cy,3,0,2*Math.PI);ctx.fill();
+  // flecha de sentido
+  if(Math.abs(S.shaftRpm)>0.01){const cw=S.shaftRpm>0;ctx.strokeStyle=C.accent;ctx.lineWidth=2;const ar=cr+9;
+    const s0=-Math.PI/2-0.6, s1=-Math.PI/2+0.6;ctx.beginPath();ctx.arc(cx,cy,ar,s0,s1);ctx.stroke();
+    const ea=cw?s1:s0, ex=cx+ar*Math.cos(ea), ey=cy+ar*Math.sin(ea), d=cw?1:-1;
+    const tx=-Math.sin(ea)*d, ty=Math.cos(ea)*d, nx=Math.cos(ea), ny=Math.sin(ea);
+    ctx.fillStyle=C.accent;ctx.beginPath();ctx.moveTo(ex+tx*8,ey+ty*8);ctx.lineTo(ex+nx*5,ey+ny*5);ctx.lineTo(ex-nx*5,ey-ny*5);ctx.closePath();ctx.fill();}
+  ctx.fillStyle=C.muted;ctx.font='11px "IBM Plex Mono",monospace';ctx.textAlign='center';
+  ctx.fillText('vista axial',cx,cy+cr+(small?18:26));ctx.textAlign='left';
+}
+
+// ---------- osciloscopio ----------
+const scope=$('scope');
+function fmtT(us){return us>=1000?(us/1000).toFixed(us>=10000?0:1)+' ms':Math.round(us)+' µs';}
+function drawScope(){
+  const[ctx,W,H]=fitCanvas(scope);ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle=C['scope-grid'];ctx.lineWidth=1;
+  for(let i=1;i<10;i++){const x=i*W/10;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let i=1;i<6;i++){const y=i*H/6;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+  const t=S.tele||{half:0,dir:0,en:0,step:0};const half=t.half;const pulsing=half>0;
+  const win=pulsing?half*16:20000;$('scDiv').textContent=fmtT(win/10)+'/div';
+  const lanes=[{name:'D2 STEP',col:C.tr1,y:H*0.14},{name:'D3 DIR',col:C.tr2,y:H*0.47},{name:'D4 EN',col:C.tr3,y:H*0.80}];const amp=H*0.14;
+  ctx.lineWidth=2;let L=lanes[0];ctx.strokeStyle=L.col;ctx.beginPath();
+  if(pulsing){const px=W*(half/win);let lvl=1;ctx.moveTo(0,L.y+amp);ctx.lineTo(0,L.y);
+    for(let x=0;x<W;x+=px){ctx.lineTo(Math.min(W,x+px),lvl?L.y:L.y+amp);lvl^=1;if(x+px<W)ctx.lineTo(x+px,lvl?L.y:L.y+amp);}}
+  else{const y=t.step?L.y:L.y+amp;ctx.moveTo(0,y);ctx.lineTo(W,y);}ctx.stroke();
+  const lvlLine=(L,v)=>{ctx.strokeStyle=L.col;ctx.beginPath();const y=v?L.y:L.y+amp;ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();};
+  lvlLine(lanes[1],t.dir);lvlLine(lanes[2],t.en);
+  ctx.font='11px "IBM Plex Mono",monospace';
+  [[lanes[0],pulsing?'':(t.step?' HIGH':' LOW')],[lanes[1],t.dir?' HIGH':' LOW'],[lanes[2],t.en?' HIGH':' LOW']].forEach(([l,s])=>{ctx.fillStyle=l.col;ctx.fillText(l.name+s,6,l.y-6);});
+  if(!pulsing){ctx.fillStyle='rgba(220,235,230,.6)';ctx.textAlign='center';ctx.fillText('sin pulsos en los últimos 200 ms',W/2,lanes[0].y+amp/2+4);ctx.textAlign='left';}
+  $('scHalf').textContent=pulsing?half+' µs':'—';$('scF').textContent=pulsing?(1e6/(2*half)).toFixed(1)+' Hz':'—';$('scPer').textContent=pulsing?half*2+' µs':'—';
+}
+
+// ---------- paneles ----------
+function setLvl(el,txt,cls){el.textContent=txt;el.className='lvl'+(cls?' '+cls:'');}
+function renderPanels(){
+  const t=S.tele;const hw=hwMicro(),eff=hw||16,fm=S.fwMicro;const mot=(S.mj&&S.mj.motor)||{ok:false,sign:1};
+  const pps=t?pulseRate(t):0;const pulsing=!!t&&t.half>0;const moving=pulsing&&mot.ok;const sign=t&&t.dir?1:-1;
+  ['ms1','ms2','ms3'].forEach((id,i)=>{$(id).setAttribute('aria-pressed',!!S.ms[i]);$(id+'v').textContent=S.ms[i]?'3V3':'libre';});
+  $('roCmd').textContent=fm&&pulsing?(sign*pps*60/(200*fm)).toFixed(2):'0.00';
+  $('roReal').textContent=moving&&!S.stalled?(mot.sign*pps*60/(200*eff)).toFixed(2):'0.00';
+  $('roTurns').textContent=(S.angle/360).toFixed(2);
+  $('stateTitle').textContent=!t?'Esperando al firmware':S.mj&&S.mj.danger?'Circuito en peligro':pulsing&&!mot.ok?'Circuito incompleto':S.stalled?'Motor ahogado':moving?(mot.sign>0?'Girando · horario':'Girando · antihorario'):'Detenido';
+  $('stateSub').textContent=pulsing&&!mot.ok?'el firmware envía pulsos, pero el motor no los recibe: revisa el montaje':moving?`STEP ${pps.toFixed(0)} Hz · medio periodo ${t.half} µs`:'sin pulsos en STEP';
+  const v=S.pot/4095*3.3;$('kPos').textContent=S.pot;$('kV').textContent=v.toFixed(2)+' V';$('kAdc').textContent=t&&t.adc?t.adc:'—';
+  setLvl($('pA0v'),v.toFixed(2)+' V',v>1.65?'hi':'');
+  setLvl($('pD2'),moving?pps.toFixed(0)+' Hz':(t&&t.step?'HIGH':'LOW'),moving?'pulse':(t&&t.step?'hi':''));
+  setLvl($('pD3'),t&&t.dir?'HIGH':'LOW',t&&t.dir?'hi':'');
+  setLvl($('pD4'),t&&t.en?'HIGH':'LOW',t&&t.en?'hi':'');
+  const anyDig=S.mj&&S.mj.disp.some(d=>d);setLvl($('pSeg'),anyDig?'activos':'sin actividad',anyDig?'hi':'');setLvl($('pDig'),anyDig?'multiplexando':'sin actividad',anyDig?'hi':'');
+  $('mcuLoop').textContent='ejecutando '+(S.current||'—');
+  if(t){$('speedTxt').textContent='velocidad ×'+t.speed.toFixed(2)+' del tiempo real';$('clockTxt').textContent='millis() = '+t.t;}
+  const name=m=>m===1?'paso completo':`1/${m} paso`;
+  $('dMode').textContent=hw?name(hw):'no válido';$('dFw').textContent=fm?fm:'no encontrado';$('dPpr').textContent=hw?200*hw:'—';
+  const a=$('msAlert');
+  if(!hw){a.className='alert bad';a.innerHTML='<b>Combinación no definida.</b> El A4988 solo acepta LLL, HLL, LHL, HHL y HHH.';}
+  else if(!fm){a.className='alert';a.textContent='No encontré MICROPASOS en el archivo; el RPM real se calcula solo con el hardware.';}
+  else if(hw===fm){a.className='alert ok';a.innerHTML='<b>Coinciden.</b> El RPM que calcula el firmware es el real.';}
+  else{const k=fm/hw;a.className='alert warn';a.innerHTML=`<b>No coinciden.</b> El eje gira ×${k>=1?k:('1/'+(1/k))} respecto de lo que calcula el firmware.`;}
+  $('mDeg').textContent=(1.8/eff).toFixed(4).replace(/0+$/,'').replace(/\.$/,'')+'°';
+  $('mPps').textContent=pps.toFixed(0);$('mNet').textContent=t?t.net:0;
+  $('mAng').textContent=(((S.angle%360)+360)%360).toFixed(1)+'°';
+  const m=$('motAlert');
+  if(!mot.ok){m.className='alert warn';m.innerHTML='<b>Motor sin mover.</b> El montaje en protoboard no está completo: mira la lista de revisión.';}
+  else if(t&&t.en){m.className='alert warn';m.innerHTML='<b>Driver deshabilitado.</b> EN está en HIGH: los pulsos se ignoran y el eje queda libre.';}
+  else if(S.stalled){m.className='alert bad';m.innerHTML=`<b>Pierde pasos.</b> ${(pps/eff).toFixed(0)} pasos completos/s sin rampa supera lo que un NEMA17 suele seguir (estimación ~1400).`;}
+  else{m.className='alert';m.textContent=moving?`Cada pulso en STEP avanza ${(1.8/eff).toFixed(4).replace(/0+$/,'')}°.`:'EN en LOW: bobinas energizadas, el eje mantiene su posición.';}
+}
+
+// ---------- bucle de dibujo ----------
+function frame(now){
+  // entre telemetrías (cada 33 ms) se extrapola el ángulo para que el giro se vea suave
+  const extra=S.tele?S.rate*Math.min(0.05,(now-S.teleAt)/1000):0;
+  const base=S.angle;S.angle=base+extra;
+  S.shaftRpm=S.rate/6;
+  drawRotor();M.setMotorAngle(S.angle);if(M3)M3.setAngle(S.angle);S.angle=base;
+  renderKnob();renderDisplay();renderMux();drawScope();renderPanels();
+  requestAnimationFrame(frame);
+}
+const M=window.createMontaje({S,post,setPot,onChange:()=>{}});
+// ---------- vista 3D / 2D ----------
+let M3=null,vista3d=true;
+try{vista3d=localStorage.getItem('biotilt-vista')!=='2d';}catch(e){}
+function setVista(v3){
+  vista3d=v3;$('mj3d').hidden=!v3;$('mjWork').hidden=v3;$('mjCam').hidden=!v3;$('mjHelp3d').hidden=!v3;
+  $('mjV3').setAttribute('aria-pressed',v3);$('mjV2').setAttribute('aria-pressed',!v3);
+  if(M3)M3.setVisible(v3);
+  try{localStorage.setItem('biotilt-vista',v3?'3d':'2d');}catch(e){}
+  window.dispatchEvent(new Event('resize'));
+}
+$('mjV3').onclick=()=>setVista(true);$('mjV2').onclick=()=>setVista(false);
+$('mjCam').onclick=()=>M3&&M3.home();
+setVista(vista3d);
+async function start3d(){
+  await M.ready;
+  try{M3=window.__init3d({S,M,setPot,host:$('mj3d')});M3.setVisible(vista3d);}
+  catch(err){console.error(err);$('mjMsg').textContent='No pude iniciar la vista 3D ('+err.message+'). Uso la vista 2D.';setVista(false);}
+}
+M.ready.then(()=>window.createTutorial({S,M,post,setPot}));
+if(window.__init3d)start3d();else window.addEventListener('m3d-ready',start3d,{once:true});
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

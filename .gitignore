@@ -1,0 +1,7 @@
+# compilados del simulador y estado local del montaje
+simulador/build/
+simulador/montaje.json
+__pycache__/
+# PlatformIO
+firmware/.pio/
+.DS_Store
