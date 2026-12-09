@@ -1,13 +1,14 @@
 // Montaje en protoboard: piezas, cables que arma el usuario y evaluación eléctrica.
 // Las piezas Nano, potenciómetro, display y motor son de wokwi-elements (MIT,
-// ver vendor/LICENSE-wokwi-elements.txt). La protoboard, el A4988 y la fuente
+// ver vendor/LICENSE-wokwi-elements.txt). La protoboard, el A4988, la fuente y
+// la parte de batería (celdas, BMS, cargador, placa preperforada e interruptor)
 // se dibujan aquí.
 window.createMontaje = function (ctx) {
   'use strict';
   const { S, post, onChange } = ctx;
   const NS = 'http://www.w3.org/2000/svg';
   const P = 2.54 * 3.78; // paso de 0.1" en px (igual que wokwi-elements)
-  const W = 1160, H = 600;
+  const W = 1160, H = 640;
 
   // ---------------- geometría de la protoboard ----------------
   const BX = 240, BY = 150, NCOL = 63;
@@ -35,6 +36,11 @@ window.createMontaje = function (ctx) {
     if (p === 'DSP') return 'Display ' + (n.startsWith('DIG') ? 'dígito ' + n.slice(3) : n.length <= 2 ? 'seg. ' + n : n);
     if (p === 'MOT') return 'Motor ' + n;
     if (p === 'PSU') return 'Fuente ' + (n === '+' ? '+' : '−');
+    if (p === 'CEL') return 'Celda ' + n[0] + ' ' + (n[2] === '+' ? '+' : '−');
+    if (p === 'BMS') return 'BMS ' + n.replace('-', '−');
+    if (p === 'CHG') return 'Cargador ' + (n === 'BAT' ? 'BAT (+)' : 'GND (−)');
+    if (p === 'SW') return 'Interruptor pata ' + n;
+    if (p === 'PB') return POSTES[node] ? 'poste ' + POSTES[node] : 'placa preperforada (' + n.replace('-', ',') + ')';
     return node;
   }
 
@@ -79,6 +85,15 @@ window.createMontaje = function (ctx) {
   const POT_COL = 44, DSP_X = 330, DSP_Y = 22, MOT_X = 968, MOT_Y = 160;
   const PSU = { x: 930, y: 430, w: 210, h: 150 };
 
+  // Parte de batería (abajo a la izquierda), igual que la placa de potencia del modelo 3D
+  const CELL = { x0: 24, x1: 196, r: 15, y: { 3: 420, 2: 462, 1: 504 }, negLeft: { 1: true, 2: false, 3: true } };
+  const PB = { x: 262, y: 404, cols: 18, rows: 11 };          // placa preperforada: pads aislados
+  const pbX = c => PB.x + c * P, pbY = r => PB.y + r * P;
+  const POSTES = { 'PB:2-1': 'B−', 'PB:5-1': 'B1', 'PB:8-1': 'B2', 'PB:11-1': 'B+', 'PB:14-4': 'P+', 'PB:14-7': 'P−' };
+  const CHG = { x: 470, y: 400, w: 130, h: 52 };
+  const BMS = { x: 470, y: 520, w: 180, h: 70 };
+  const KCD = { x: 720, y: 440, r: 26 };
+
   async function buildParts() {
     await Promise.all(['wokwi-arduino-nano', 'wokwi-potentiometer', 'wokwi-7segment', 'wokwi-stepper-motor'].map(t => customElements.whenDefined(t)));
     // Nano: pin "12" en d3
@@ -117,6 +132,29 @@ window.createMontaje = function (ctx) {
     addPt('PSU:+', PSU.x + 24, PSU.y + 118, 'borne + de la fuente', Infinity);
     addPt('PSU:-', PSU.x + 60, PSU.y + 118, 'borne − de la fuente', Infinity);
 
+    // Celdas 18650: cada borne admite hasta 3 cables (tira de serie + cable al BMS)
+    for (const c of [1, 2, 3]) {
+      const y = CELL.y[c], nl = CELL.negLeft[c];
+      addPt(`CEL${c}:-`, nl ? CELL.x0 - 6 : CELL.x1 + 6, y, `borne − de la celda ${c}`, 3);
+      addPt(`CEL${c}:+`, nl ? CELL.x1 + 6 : CELL.x0 - 6, y, `borne + de la celda ${c}`, 3);
+    }
+    // Placa preperforada: cada pad es una isla (no hay láminas que unan agujeros).
+    // Un pad con un pin macho soldado es un "poste": ahí se sueldan todos los cables de una unión.
+    for (let c = 0; c < PB.cols; c++) for (let r = 0; r < PB.rows; r++) {
+      const id = `PB:${c}-${r}`;
+      addPt(id, pbX(c), pbY(r), POSTES[id] ? `poste ${POSTES[id]} (placa preperforada)` : `pad (${c},${r}) de la placa preperforada`, Infinity);
+    }
+    // Cargador USB-C 3S y BMS 3S
+    addPt('CHG:BAT', CHG.x + 12, CHG.y + 14, 'pad BAT (+) del cargador', 2);
+    addPt('CHG:GND', CHG.x + 12, CHG.y + 38, 'pad GND (−) del cargador', 2);
+    [['B-', 14], ['B1', 50], ['B2', 86], ['B+', 122]].forEach(([n, dx]) => addPt('BMS:' + n, BMS.x + dx, BMS.y + 14, `pad ${n.replace('-', '−')} del BMS`, 2));
+    addPt('BMS:P+', BMS.x + BMS.w - 14, BMS.y + 26, 'pad P+ (salida +) del BMS', 2);
+    addPt('BMS:P-', BMS.x + BMS.w - 14, BMS.y + 56, 'pad P− (salida −) del BMS', 2);
+    baseUnions.push(['BMS:B+', 'BMS:P+']); // en el BMS, B+ y P+ son la misma pista
+    // Interruptor KCD1 (2 patas)
+    addPt('SW:1', KCD.x - 14, KCD.y + 42, 'pata 1 del interruptor', 2);
+    addPt('SW:2', KCD.x + 14, KCD.y + 42, 'pata 2 del interruptor', 2);
+
     // A4988 (dibujado): fila superior en e, inferior en h
     DRV_TOP.forEach((n, i) => plug('DRV:' + n, 'e' + (DRV_COL0 + i)));
     DRV_BOT.forEach((n, i) => plug('DRV:' + n, 'h' + (DRV_COL0 + i)));
@@ -133,11 +171,23 @@ window.createMontaje = function (ctx) {
   }
 
   // ---------------- dibujo estático ----------------
+  let usbG = null, USB_GEO = null;
+  // Cable USB del computador: se dibuja solo si está conectado; el botón lo conecta o desconecta.
+  function renderPcUsb() {
+    if (!usbG) return;
+    usbG.innerHTML = '';
+    const { ux, uy } = USB_GEO;
+    if (S.pcUsb) el('path', { d: `M ${ux + 4} ${uy} C ${ux - 60} ${uy}, 170 ${uy + 10}, 132 ${uy + 10}`, stroke: '#3a3f44', 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round' }, usbG);
+    const bg = el('g', { class: 'mj-btn', 'data-pcusb': 1 }, usbG);
+    el('rect', { x: 26, y: uy + 56, width: 100, height: 20, rx: 4, fill: 'var(--mj-btn)', stroke: 'var(--line)' }, bg);
+    txt(bg, 76, uy + 70, S.pcUsb ? 'desconectar USB' : 'conectar USB', 8, 'var(--ink)', 'middle');
+  }
   function drawBoard() {
     const g = svgBoard;
     // cable USB al computador
     const ux = colX(NANO_POS.col) - NANO_POS.x0, uy = rowY('d') - 4.8 + 33;
-    el('path', { d: `M ${ux + 4} ${uy} C ${ux - 60} ${uy}, 170 ${uy + 10}, 132 ${uy + 10}`, stroke: '#3a3f44', 'stroke-width': 7, fill: 'none', 'stroke-linecap': 'round' }, g);
+    USB_GEO = { ux, uy };
+    usbG = el('g', {}, g);
     el('rect', { x: 20, y: uy - 32, width: 112, height: 84, rx: 8, fill: 'var(--mj-case)', stroke: 'var(--line)' }, g);
     el('rect', { x: 30, y: uy - 24, width: 92, height: 50, rx: 3, fill: '#1b2b36' }, g);
     txt(g, 76, uy + 42, 'Computador', 10, 'var(--muted)', 'middle');
@@ -163,6 +213,7 @@ window.createMontaje = function (ctx) {
     }
     drawDriver(g);
     drawPsu(g);
+    drawPower(g);
     txt(g, MOT_X + 82, MOT_Y + 200, 'NEMA 17', 10, 'var(--muted)', 'middle');
     txt(g, DSP_X + 205, DSP_Y + 50, 'Display 4 dígitos', 10, 'var(--muted)');
     txt(g, DSP_X + 205, DSP_Y + 64, '(cátodo común)', 10, 'var(--muted)');
@@ -219,11 +270,92 @@ window.createMontaje = function (ctx) {
     txt(psuG, x + 60, y + 142, '−', 10, 'var(--ink)', 'middle', 700);
     txt(psuG, x + w - 12, y + 122, 'A4988: 8–35 V', 8.5, 'var(--muted)', 'end');
   }
+  // ---------------- batería, BMS, cargador, placa preperforada e interruptor ----------------
+  let powerG;
+  function drawPower(g) {
+    // placa preperforada (estática)
+    const pb = el('g', {}, g);
+    el('rect', { x: pbX(0) - 10, y: pbY(0) - 10, width: (PB.cols - 1) * P + 20, height: (PB.rows - 1) * P + 20, rx: 3, fill: '#1f8a4c', stroke: '#13603a' }, pb);
+    for (let c = 0; c < PB.cols; c++) for (let r = 0; r < PB.rows; r++) {
+      el('circle', { cx: pbX(c), cy: pbY(r), r: 2.6, fill: '#d6d9de' }, pb);
+      el('circle', { cx: pbX(c), cy: pbY(r), r: 1.1, fill: '#0b2b19' }, pb);
+    }
+    for (const [id, n] of Object.entries(POSTES)) {
+      const p = pts.get(id);
+      el('rect', { x: p.x - 3.4, y: p.y - 3.4, width: 6.8, height: 6.8, fill: '#111', opacity: 0.85 }, pb);
+      el('rect', { x: p.x - 1, y: p.y - 1, width: 2, height: 2, fill: '#e8c24a' }, pb);
+      txt(pb, p.x, p.y - 6, n, 6.5, '#fff', 'middle', 700);
+    }
+    txt(pb, pbX(0) - 8, pbY(PB.rows - 1) + 18, 'Placa preperforada (pads aislados)', 9, 'var(--muted)');
+    // tiras de unión dibujadas como guía: ninguna (cada pad es independiente)
+    powerG = el('g', { class: 'mj-psu' }, g);
+    renderPower();
+  }
+  function renderPower() {
+    if (!powerG) return;
+    powerG.innerHTML = '';
+    const b = bat, soc = S.bat.soc;
+    // celdas
+    for (const c of [3, 2, 1]) {
+      const y = CELL.y[c], nl = CELL.negLeft[c], x0 = CELL.x0, x1 = CELL.x1, r = CELL.r;
+      el('rect', { x: x0, y: y - r, width: x1 - x0, height: 2 * r, rx: 5, fill: c === 3 ? '#8e44ad' : '#3a8fd9', stroke: 'rgba(0,0,0,.35)' }, powerG);
+      el('rect', { x: x0 + 8, y: y + r - 6, width: (x1 - x0 - 16) * soc, height: 3, fill: soc < 0.15 ? '#ff6b5b' : '#7cf0a6' }, powerG);
+      const capX = nl ? x1 : x0 - 4;
+      el('rect', { x: capX, y: y - 5, width: 4, height: 10, fill: '#cfd3d8' }, powerG);
+      txt(powerG, (x0 + x1) / 2, y + 3, `Celda ${c} · 18650`, 9, '#fff', 'middle', 600);
+      txt(powerG, x0 + 8, y - 3, nl ? '−' : '+', 11, '#fff', 'start', 700);
+      txt(powerG, x1 - 8, y - 3, nl ? '+' : '−', 11, '#fff', 'end', 700);
+    }
+    const estado = b.short ? 'CORTOCIRCUITO' : b.on ? `${b.vp.toFixed(1)} V · ${Math.round(soc * 100)} %` : b.series ? `${b.vp.toFixed(1)} V (BMS sin conectar)` : 'celdas sueltas';
+    txt(powerG, CELL.x0, CELL.y[3] - CELL.r - 8, 'Pack 3S: ' + estado, 9.5, b.short ? 'var(--bad)' : 'var(--ink)', 'start', 600);
+    // cargador
+    el('rect', { x: CHG.x, y: CHG.y, width: CHG.w, height: CHG.h, rx: 3, fill: '#2e8b57', stroke: '#1d5e3a' }, powerG);
+    for (const id of ['CHG:BAT', 'CHG:GND']) { const p = pts.get(id); el('rect', { x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7, fill: '#d4af37' }, powerG); }
+    txt(powerG, CHG.x + 22, CHG.y + 17, 'BAT +', 8, '#fff'); txt(powerG, CHG.x + 22, CHG.y + 41, 'GND −', 8, '#fff');
+    txt(powerG, CHG.x, CHG.y - 6, 'Cargador USB-C 3S · 12,6 V', 9, 'var(--muted)');
+    const led = b.chgRev ? '#ff3b30' : !b.usb ? '#16301f' : b.charging ? '#ff4d3a' : '#4cff7a';
+    el('circle', { cx: CHG.x + 64, cy: CHG.y + 36, r: 4, fill: led, stroke: '#0c2716' }, powerG);
+    txt(powerG, CHG.x + 64, CHG.y + 49, !b.usb ? 'sin USB' : b.chgRev ? 'invertido' : b.charging ? 'cargando' : b.chgToPack && b.on ? 'llena' : '12,6 V', 6.5, '#e8f5ec', 'middle');
+    const usb = el('g', { class: 'mj-btn', 'data-usb': 1 }, powerG);
+    el('rect', { x: CHG.x + CHG.w - 10, y: CHG.y + 18, width: 12, height: 16, rx: 2, fill: '#bfc3c8', stroke: '#7d8489' }, usb);
+    if (b.usb) {
+      el('path', { d: `M ${CHG.x + CHG.w + 2} ${CHG.y + 26} C ${CHG.x + CHG.w + 40} ${CHG.y + 26}, ${CHG.x + CHG.w + 30} ${CHG.y - 20}, ${CHG.x + CHG.w + 70} ${CHG.y - 22}`, stroke: '#3a3f44', 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round' }, usb);
+      txt(usb, CHG.x + CHG.w + 74, CHG.y - 19, 'USB-C 5 V', 8.5, 'var(--muted)');
+    } else {
+      el('rect', { x: CHG.x + CHG.w + 6, y: CHG.y + 14, width: 54, height: 24, rx: 4, fill: 'var(--mj-btn)', stroke: 'var(--line)' }, usb);
+      txt(usb, CHG.x + CHG.w + 33, CHG.y + 30, 'enchufar', 8, 'var(--ink)', 'middle');
+    }
+    // BMS
+    el('rect', { x: BMS.x, y: BMS.y, width: BMS.w, height: BMS.h, rx: 3, fill: '#2e8b57', stroke: '#1d5e3a' }, powerG);
+    for (const n of ['B-', 'B1', 'B2', 'B+', 'P+', 'P-']) { const p = pts.get('BMS:' + n); el('rect', { x: p.x - 3.5, y: p.y - 3.5, width: 7, height: 7, fill: '#d4af37' }, powerG); }
+    [['B−', 14], ['B1', 50], ['B2', 86], ['B+', 122]].forEach(([n, dx]) => txt(powerG, BMS.x + dx, BMS.y + 28, n, 7.5, '#fff', 'middle', 600));
+    txt(powerG, BMS.x + BMS.w - 26, BMS.y + 29, 'P+', 7.5, '#fff', 'end', 600); txt(powerG, BMS.x + BMS.w - 26, BMS.y + 59, 'P−', 7.5, '#fff', 'end', 600);
+    for (const k of [0, 1]) el('rect', { x: BMS.x + 20 + k * 36, y: BMS.y + 38, width: 22, height: 18, fill: '#222' }, powerG);
+    txt(powerG, BMS.x + 110, BMS.y + 50, 'BMS 3S', 9, '#e8f5ec', 'middle', 600);
+    el('circle', { cx: BMS.x + 110, cy: BMS.y + 60, r: 3, fill: b.on ? '#4cff7a' : '#16301f' }, powerG);
+    // interruptor KCD1
+    const on = S.sw;
+    const kg = el('g', { class: 'mj-btn', 'data-kcd': 1 }, powerG);
+    el('circle', { cx: KCD.x, cy: KCD.y, r: KCD.r, fill: '#1d1f21', stroke: '#000' }, kg);
+    el('rect', { x: KCD.x - 15, y: KCD.y - 17, width: 30, height: 34, rx: 4, fill: on ? '#c0392b' : '#3a3d40' }, kg);
+    el('rect', { x: KCD.x - 15, y: on ? KCD.y - 17 : KCD.y, width: 30, height: 17, rx: 4, fill: on ? '#e74c3c' : '#55595d' }, kg);
+    txt(kg, KCD.x, KCD.y - 5, 'I', 10, '#fff', 'middle', 700); txt(kg, KCD.x, KCD.y + 13, 'O', 9, '#fff', 'middle', 700);
+    for (const id of ['SW:1', 'SW:2']) { const p = pts.get(id); el('line', { x1: p.x, y1: KCD.y + KCD.r - 4, x2: p.x, y2: p.y, stroke: '#c9ccd1', 'stroke-width': 2.4 }, powerG); }
+    txt(powerG, KCD.x, KCD.y - KCD.r - 7, 'Interruptor KCD1', 9, 'var(--muted)', 'middle');
+    txt(powerG, KCD.x, KCD.y + KCD.r + 28, on ? 'I · ENCENDIDO' : 'O · APAGADO', 8, on ? '#2e7d4f' : 'var(--muted)', 'middle', 600);
+  }
   svgBoard.addEventListener('click', e => {
     const b = e.target.closest('.mj-btn'); if (!b) return;
+    if (b.dataset.pcusb) { pcUsbToggle(); return; }
+    if (b.dataset.usb) { usbToggle(); return; }
+    if (b.dataset.kcd) { kcdToggle(); return; }
     if (b.dataset.sw) S.psu.on = !S.psu.on; else S.psu.v = Number(b.dataset.v);
     renderPsu(); save(); onChange(); notify();
   });
+  function usbToggle() { S.bat.usb = !S.bat.usb; refreshPower(); }
+  function pcUsbToggle() { S.pcUsb = !S.pcUsb; renderPcUsb(); refreshPower(); }
+  function kcdToggle() { S.sw = !S.sw; rebuildNets(); drawHotspots(); refreshPower(); }
+  function refreshPower() { bat = battery(); buildSup(); renderPower(); save(); onChange(); notify(); }
 
   // ---------------- cables ----------------
   const COLORS = ['#e53935', '#212121', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa', '#f5f5f5'];
@@ -269,7 +401,7 @@ window.createMontaje = function (ctx) {
     changed();
   }
   function removeWire(id) { S.wires = S.wires.filter(w => w.id !== id); if (selected === id) selected = null; changed(); }
-  function changed() { rebuildNets(); drawWires(); drawHotspots(); updateToolbar(); save(); onChange(); notify(); }
+  function changed() { rebuildNets(); bat = battery(); buildSup(); renderPower(); drawWires(); drawHotspots(); updateToolbar(); save(); onChange(); notify(); }
   const listeners = [];
   const notify = () => listeners.forEach(f => f());
 
@@ -279,7 +411,7 @@ window.createMontaje = function (ctx) {
     for (const p of pts.values()) {
       if (p.disabled) continue;
       const big = p.id.includes(':');
-      const c = el('circle', { cx: p.x, cy: p.y, r: big ? (p.id.startsWith('PSU') ? 9 : 4.6) : 4.2, class: 'mj-hot' + (p.pin ? ' pin' : '') + (uses(p.id) ? ' used' : ''), 'data-id': p.id }, svgHot);
+      const c = el('circle', { cx: p.x, cy: p.y, r: big ? (p.id.startsWith('PSU') ? 9 : p.id.startsWith('PB') ? 3.4 : 4.6) : 4.2, class: 'mj-hot' + (p.pin ? ' pin' : '') + (uses(p.id) ? ' used' : ''), 'data-id': p.id }, svgHot);
       c.style.pointerEvents = 'all';
     }
     highlightNet(hoverPt);
@@ -358,7 +490,15 @@ window.createMontaje = function (ctx) {
     if (b.dataset.confirm) { S.wires = []; selected = null; delete b.dataset.confirm; b.textContent = 'Quitar todos'; changed(); say('Se quitaron todos los cables.'); }
     else { b.dataset.confirm = 1; b.textContent = '¿Seguro? Clic otra vez'; setTimeout(() => { delete b.dataset.confirm; b.textContent = 'Quitar todos'; }, 3000); }
   };
-  document.getElementById('mjRef').onclick = () => { S.wires = REFERENCIA.map(([a, b, c], i) => ({ id: 'r' + i, a, b, color: c })); selected = null; changed(); say('Cableado de referencia según main.cpp cargado. Puedes modificarlo.'); };
+  document.getElementById('mjRef').onclick = () => {
+    S.wires = REFERENCIA.map(([a, b, c], i) => ({ id: 'r' + i, a, b, color: c }));
+    // Montaje final: alimentado por la batería 3S, sin fuente de laboratorio, interruptor en I.
+    S.psu.on = false; S.sw = true; S.pcUsb = false;
+    // El montaje completo corre el programa final (main.cpp), no los programas de prueba.
+    if (S.current !== 'main.cpp') { S.current = 'main.cpp'; const sel = document.getElementById('src'); if (sel) sel.value = 'main.cpp'; post('/fw', 'main.cpp'); }
+    selected = null; rebuildNets(); renderPsu(); renderPcUsb(); changed();
+    say('Montaje completo cargado: protoboard, batería 3S, BMS, cargador y placa de potencia, con el interruptor en I y el USB del computador desconectado. Puedes modificarlo.');
+  };
   function updateToolbar() {
     [...sw.children].forEach((b, i) => { b.classList.toggle('on', COLORS[i] === color); b.setAttribute('aria-pressed', COLORS[i] === color); });
     document.getElementById('mjDel').disabled = !selected;
@@ -369,7 +509,6 @@ window.createMontaje = function (ctx) {
   // libres = medio paso, igual que MICROPASOS = 2 en el firmware.
   const REFERENCIA = [
     ['i4', 'TP2', '#e53935'], ['a14', 'TN14', '#212121'], ['i16', 'BN16', '#212121'], ['TN62', 'BN62', '#212121'],
-    ['PSU:+', 'BP61', '#e53935'], ['PSU:-', 'BN59', '#212121'],
     ['i26', 'BP26', '#fb8c00'], ['i27', 'BN27', '#212121'], ['i33', 'BN33', '#212121'], ['i32', 'TP35', '#e53935'],
     ['a27', 'TP27', '#e53935'], ['b30', 'b31', '#e53935'], ['a31', 'TP31', '#e53935'],
     ['b13', 'b32', '#fdd835'], ['a12', 'b33', '#1e88e5'], ['c11', 'b26', '#43a047'],
@@ -378,6 +517,16 @@ window.createMontaje = function (ctx) {
     ['a10', 'DSP:A', '#43a047'], ['a9', 'DSP:B', '#43a047'], ['a8', 'DSP:C', '#43a047'], ['a7', 'DSP:D', '#43a047'],
     ['a6', 'DSP:E', '#43a047'], ['a5', 'DSP:F', '#43a047'], ['a4', 'DSP:G', '#43a047'], ['a3', 'DSP:DP', '#43a047'],
     ['j3', 'DSP:DIG1', '#8e24aa'], ['j7', 'DSP:DIG2', '#8e24aa'], ['j8', 'DSP:DIG3', '#8e24aa'], ['j9', 'DSP:DIG4', '#8e24aa'],
+    // Batería 3S, BMS, cargador y placa de potencia (etapas 9–11 del armado guiado)
+    ['CEL1:+', 'CEL2:-', '#f5f5f5'], ['CEL2:+', 'CEL3:-', '#f5f5f5'],
+    ['BMS:B-', 'PB:2-1', '#212121'], ['CEL1:-', 'PB:2-1', '#212121'],
+    ['BMS:B1', 'PB:5-1', '#fdd835'], ['CEL1:+', 'PB:5-1', '#fdd835'],
+    ['BMS:B2', 'PB:8-1', '#fdd835'], ['CEL2:+', 'PB:8-1', '#fdd835'],
+    ['BMS:B+', 'PB:11-1', '#fb8c00'], ['CEL3:+', 'PB:11-1', '#fb8c00'],
+    ['BMS:P+', 'PB:14-4', '#e53935'], ['BMS:P-', 'PB:14-7', '#212121'],
+    ['CHG:BAT', 'PB:14-4', '#e53935'], ['CHG:GND', 'PB:14-7', '#212121'],
+    ['PB:14-4', 'SW:1', '#fb8c00'], ['SW:2', 'BP55', '#fb8c00'], ['PB:14-7', 'BN53', '#212121'],
+    ['j17', 'BP17', '#fb8c00'],
   ];
 
   // ---------------- redes (union-find) ----------------
@@ -388,6 +537,7 @@ window.createMontaje = function (ctx) {
     parent = new Map();
     for (const [a, b] of baseUnions) union(a, b);
     for (const w of S.wires) union(w.a, w.b);
+    if (S.sw) union('SW:1', 'SW:2');   // interruptor en I: sus dos patas quedan unidas
     members = new Map();
     const nodes = new Set(baseUnions.map(u => u[0]).filter(n => n.includes(':')));
     for (const id of pts.keys()) if (id.includes(':')) nodes.add(id);
@@ -397,14 +547,67 @@ window.createMontaje = function (ctx) {
   const inNet = (a, b) => find(a) === find(b);
 
   // ---------------- evaluación eléctrica ----------------
-  // Fuentes de una red: alimentación del Nano, salidas del firmware y la fuente.
+  // ---------------- batería 3S, BMS y cargador ----------------
+  S.bat = S.bat || { soc: 0.6, usb: false };
+  S.sw = !!S.sw;
+  S.pcUsb = S.pcUsb !== false;   // cable USB del computador al Nano (solo para programar y alimentar al inicio)
+  let nanoOn = true;            // el Nano tiene energía por USB o por VIN (6–21 V)
+  const CELL_NODES = ['CEL1:-', 'CEL1:+', 'CEL2:-', 'CEL2:+', 'CEL3:-', 'CEL3:+'];
+  const SENSE = { 'BMS:B-': 'CEL1:-', 'BMS:B1': 'CEL1:+', 'BMS:B2': 'CEL2:+', 'BMS:B+': 'CEL3:+' };
+  let bat = { soc: S.bat.soc, vc: 3.7, vp: 11.1, series: false, sense: false, senseWrong: [], missing: [], on: false, usb: false, chgToPack: false, chgRev: false, charging: false, short: 0 };
+  // Voltaje de cada celda según su carga (3,0 V vacía, 4,2 V llena) y estado del BMS.
+  function battery() {
+    const soc = Math.max(0, Math.min(1, S.bat.soc)), vc = 3.0 + 1.2 * soc;
+    // Potencial de cada borne siguiendo las uniones: si dos bornes con potencial
+    // distinto quedan en la misma red, hay un cortocircuito.
+    const pot = new Map(); let short = 0;
+    pot.set(find('CEL1:-'), 0);
+    for (let k = 0; k < 4; k++) for (const c of [1, 2, 3]) {
+      const a = find(`CEL${c}:-`), b = find(`CEL${c}:+`);
+      if (a === b) { short = short || c; continue; }
+      const pa = pot.get(a), pb = pot.get(b);
+      if (pa !== undefined && pb === undefined) pot.set(b, pa + vc);
+      else if (pb !== undefined && pa === undefined) pot.set(a, pb - vc);
+      else if (pa !== undefined && Math.abs(pb - pa - vc) > 0.01) short = short || c;
+    }
+    const series = inNet('CEL1:+', 'CEL2:-') && inNet('CEL2:+', 'CEL3:-');
+    const missing = [], senseWrong = [];
+    for (const [pad, want] of Object.entries(SENSE)) {
+      if (inNet(pad, want)) continue;
+      if (CELL_NODES.some(n => inNet(pad, n))) senseWrong.push(pad); else missing.push(pad);
+    }
+    const sense = series && !short && !missing.length && !senseWrong.length;
+    const usb = !!S.bat.usb;
+    const chgToPack = inNet('CHG:BAT', 'BMS:P+') && inNet('CHG:GND', 'BMS:P-');
+    const chgRev = inNet('CHG:BAT', 'BMS:P-') || inNet('CHG:GND', 'BMS:P+') || inNet('CHG:BAT', 'CHG:GND');
+    const on = sense && (soc > 0.003 || (usb && chgToPack && !chgRev));   // el BMS corta si la batería se vacía
+    const charging = usb && on && chgToPack && !chgRev && soc < 1;
+    return { soc, vc, vp: 3 * vc, series, sense, senseWrong, missing, on, usb, chgToPack, chgRev, charging, short };
+  }
+  // Fuentes de energía activas: nodo -> voltaje respecto de GND.
+  let SUP = new Map([['PSU:-', 0]]);
+  function buildSup() {
+    SUP = new Map([['PSU:-', 0]]);
+    if (S.psu.on) SUP.set('PSU:+', S.psu.v);
+    if (bat.on) { SUP.set('BMS:P+', bat.vp); SUP.set('BMS:P-', 0); }
+    if (bat.usb && !bat.chgRev) { SUP.set('CHG:BAT', bat.on && bat.chgToPack ? bat.vp : 12.6); SUP.set('CHG:GND', 0); }
+    updateNanoOn();
+  }
+  // ¿Tiene energía el Nano? Por USB del computador o por VIN (6–21 V desde la fuente o la batería).
+  function updateNanoOn() {
+    const vin = Math.max(0, ...net('NANO:VIN').map(m => SUP.get(m) || 0));
+    nanoOn = S.pcUsb || vin >= 6;
+  }
+  const SUP_NAME = { 'PSU:+': 'la fuente', 'BMS:P+': 'la batería', 'CHG:BAT': 'el cargador' };
+
+  // Fuentes de una red: alimentación del Nano, salidas del firmware, la fuente y la batería.
   function sources(node, out, mask) {
     const vs = [];
     for (const m of net(node)) {
-      if (m === 'NANO:3V3') vs.push(3.3);
-      else if (m === 'NANO:VBUS') vs.push(5);
-      else if (m === 'NANO:GND' || m === 'PSU:-') vs.push(0);
-      else if (m === 'PSU:+') { if (S.psu.on) vs.push(S.psu.v); }
+      if (m === 'NANO:3V3') { if (nanoOn) vs.push(3.3); }
+      else if (m === 'NANO:VBUS') { if (S.pcUsb) vs.push(5); }
+      else if (m === 'NANO:GND') vs.push(0);
+      else if (SUP.has(m)) vs.push(SUP.get(m));
       else if (m.startsWith('NANO:')) { const i = NANO_IDX[m.slice(5)]; if (i !== undefined && (out >>> i) & 1) vs.push((mask >>> i) & 1 ? 3.3 : 0); }
     }
     return vs;
@@ -412,27 +615,49 @@ window.createMontaje = function (ctx) {
   function volt(node, out, mask) { const vs = sources(node, out, mask); if (!vs.length) return null; return vs.every(v => v === vs[0]) ? vs[0] : NaN; }
   const logic = v => v === null || Number.isNaN(v) ? null : v >= 1.65 ? 1 : 0;
 
-  let floatAdc = 2048, lastAdcSent = -1, lastAdcAt = 0, cargado = false;
+  // Al volver a esta pestaña, reenvía su perilla para que el firmware use este valor.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lastAdcSent = -1; });
+  let floatAdc = 2048, lastAdcSent = -1, lastAdcAt = 0, cargado = false, lastBatT = performance.now(), lastPct = '';
   S.mj = { checks: [], motor: { ok: false, sign: 1, micro: 16 }, disp: new Array(32).fill(0), danger: false };
 
   function evaluate(t) {
+    if (t && !nanoOn) t = { ...t, out: 0, lv: 0, fr: [], half: 0, pul: 0, hz: 0 };   // Nano sin energía: no hay salidas
     const out = t ? t.out : 0, lv = t ? t.lv : 0;
     const checks = [];
     const add = (state, text) => checks.push({ state, text });
+    const apagadoPorSw = !S.sw && S.wires.some(w => /^SW:/.test(w.a) || /^SW:/.test(w.b));
+    if (!nanoOn) add(apagadoPorSw ? 'warn' : 'bad', apagadoPorSw ? 'Rotador apagado: el interruptor está en O y el Nano queda sin energía.' : 'El Nano no tiene energía: conecta el USB del computador o lleva 6–21 V a VIN.');
     const has = (node, what) => net(node).includes(what);
     let danger = false;
 
+    // Batería: carga (acelerada en la simulación) y estado del BMS
+    const nowT = performance.now(), dt = Math.min(1000, nowT - lastBatT); lastBatT = nowT;
+    bat = battery();
+    if (bat.charging) S.bat.soc = Math.min(1, S.bat.soc + dt / 90000);   // 0 → 100 % en 90 s
+    buildSup();
+    const pct = Math.round(S.bat.soc * 100) + '|' + bat.on + bat.charging + bat.short + bat.series + bat.usb + bat.chgRev;
+    if (pct !== lastPct) { lastPct = pct; renderPower(); save(); setTimeout(notify, 0); }
+    if (bat.short) { add('bad', `Cortocircuito en la celda ${bat.short}: sus dos bornes quedaron unidos. En la vida real la celda se calienta y puede incendiarse.`); danger = true; }
+
     // Cortos y sobretensión
+    const POS = m => (SUP.get(m) || 0) > 0 || (m === 'NANO:3V3' && nanoOn) || (m === 'NANO:VBUS' && S.pcUsb);
+    const NEG = m => SUP.get(m) === 0 || m === 'NANO:GND';
+    const LOGICA = ['DRV:VDD', 'DRV:EN', 'DRV:MS1', 'DRV:MS2', 'DRV:MS3', 'DRV:RST', 'DRV:SLP', 'DRV:STEP', 'DRV:DIR'];
     const seen = new Set();
     for (const [root, ms] of members) {
       if (seen.has(root)) continue; seen.add(root);
       const vs = sources(ms[0], out, lv).filter(v => v > 0), gnd = sources(ms[0], out, lv).includes(0);
-      const supply = ms.some(m => ['NANO:3V3', 'NANO:VBUS', 'PSU:+'].includes(m));
-      if (supply && ms.some(m => m === 'NANO:GND' || m === 'PSU:-')) { add('bad', `Cortocircuito: ${ms.filter(m => /3V3|VBUS|PSU|GND/.test(m)).map(human).join(' con ')}.`); danger = true; }
-      if (ms.includes('PSU:+') && S.psu.v > 5.5) {
-        const victims = ms.filter(m => m.startsWith('NANO:') || m.startsWith('POT:') || m.startsWith('DSP:') || ['DRV:VDD', 'DRV:EN', 'DRV:MS1', 'DRV:MS2', 'DRV:MS3', 'DRV:RST', 'DRV:SLP', 'DRV:STEP', 'DRV:DIR'].includes(m));
-        if (victims.length) { add('bad', `Peligro: ${S.psu.v} V de la fuente llegan a ${victims.map(human).join(', ')}. En la vida real eso quema el ESP32 o el driver.`); danger = true; }
+      const supply = ms.some(POS);
+      if (supply && ms.some(NEG)) { add('bad', `Cortocircuito: ${ms.filter(m => POS(m) || NEG(m)).map(human).join(' con ')}.`); danger = true; }
+      const hv = Math.max(0, ...ms.map(m => SUP.get(m) || 0));
+      if (hv > 5.5) {
+        const from = SUP_NAME[ms.find(m => SUP.get(m) === hv)] || 'la fuente';
+        const victims = ms.filter(m => (m.startsWith('NANO:') && m !== 'NANO:VIN') || m.startsWith('POT:') || m.startsWith('DSP:') || LOGICA.includes(m));
+        if (victims.length) { add('bad', `Peligro: ${hv.toFixed(1)} V de ${from} llegan a ${victims.map(human).join(', ')}. En la vida real eso quema el ESP32 o el driver.`); danger = true; }
+        if (ms.includes('NANO:VIN') && hv > 21) { add('bad', `Peligro: VIN del Nano recibe ${hv.toFixed(1)} V; acepta entre 6 y 21 V.`); danger = true; }
       }
+      const distintos = [...new Set(ms.filter(m => (SUP.get(m) || 0) > 0).map(m => SUP.get(m).toFixed(1)))];
+      if (distintos.length > 1) { add('bad', `Dos fuentes con distinto voltaje unidas (${distintos.join(' V y ')} V): ${ms.filter(m => SUP.get(m) > 0).map(human).join(' con ')}.`); danger = true; }
       if (!supply && vs.length && gnd && ms.some(m => m.startsWith('NANO:D') || m.startsWith('NANO:A'))) add('warn', `Salida en corto: ${ms.filter(m => m.startsWith('NANO:')).map(human).join(', ')} choca con otra señal o con GND.`);
       if (ms.includes('NANO:VBUS') && ms.some(m => /^NANO:(D|A)\d/.test(m))) add('warn', `${ms.filter(m => /^NANO:(D|A)\d/.test(m)).map(human).join(', ')} recibe 5 V: los pines del ESP32 son de 3.3 V.`);
     }
@@ -440,14 +665,20 @@ window.createMontaje = function (ctx) {
     // Driver A4988
     const logicPower = [3.3, 5].includes(volt('DRV:VDD', out, lv)) && has('DRV:GND', 'NANO:GND');
     add(logicPower ? 'ok' : 'bad', logicPower ? 'A4988 con lógica alimentada (VDD a 3.3 V y GND al Nano).' : 'A4988 sin lógica: conecta VDD al 3.3 V del Nano y un GND del driver al GND del Nano.');
-    const vmotOk = has('DRV:VMOT', 'PSU:+') && has('DRV:GND', 'PSU:-');
-    const vmotV = S.psu.on ? S.psu.v : 0;
-    const powerOk = vmotOk && S.psu.on && vmotV >= 8 && vmotV <= 35;
-    add(powerOk ? 'ok' : 'bad', !vmotOk ? 'Motor sin energía: conecta VMOT al + de la fuente y GND del driver al − de la fuente.'
-      : !S.psu.on ? 'La fuente está apagada: enciéndela con el interruptor.'
-        : vmotV < 8 ? `VMOT = ${vmotV} V: el A4988 necesita al menos 8 V para mover el motor.` : `VMOT = ${vmotV} V desde la fuente.`);
-    const commonGnd = has('DRV:GND', 'NANO:GND') && has('DRV:GND', 'PSU:-');
-    add(commonGnd ? 'ok' : 'bad', commonGnd ? 'GND común entre Nano, driver y fuente.' : 'Falta GND común: el − de la fuente y el GND del Nano deben estar unidos (a través del GND del driver o de un riel).');
+    const vn = net('DRV:VMOT');
+    const viaPsu = vn.includes('PSU:+'), viaBat = vn.some(m => m === 'BMS:P+' || m === 'CHG:BAT'), viaSw = vn.includes('SW:1') || vn.includes('SW:2');
+    const vmotRaw = volt('DRV:VMOT', out, lv), vmotV = vmotRaw === null || Number.isNaN(vmotRaw) ? 0 : vmotRaw;
+    const gndOk = net('DRV:GND').some(m => SUP.get(m) === 0);
+    const powerOk = (viaPsu || viaBat) && gndOk && vmotV >= 8 && vmotV <= 35;
+    add(powerOk ? 'ok' : viaSw && !viaPsu && !viaBat && !S.sw ? 'warn' : 'bad', !(viaPsu || viaBat || viaSw) ? 'Motor sin energía: conecta VMOT al + de la fuente (o de la batería) y GND del driver al −.'
+      : viaSw && !viaPsu && !viaBat ? (S.sw ? 'El interruptor no recibe energía: conecta su otra pata al poste P+.' : 'El interruptor está en O: el motor no recibe los 12 V de la batería.')
+        : Number.isNaN(vmotRaw) ? 'VMOT recibe dos voltajes distintos a la vez.'
+          : viaPsu && !viaBat && !S.psu.on ? 'La fuente está apagada: enciéndela con el interruptor.'
+            : viaBat && !bat.on && !SUP.has('CHG:BAT') ? 'La batería no entrega energía: revisa las celdas y el BMS (B−, B1, B2 y B+).'
+              : !gndOk ? 'Falta el − de la fuente o de la batería en el GND del driver.'
+                : vmotV < 8 ? `VMOT = ${vmotV.toFixed(1)} V: el A4988 necesita al menos 8 V para mover el motor.` : `VMOT = ${vmotV.toFixed(1)} V desde ${viaBat ? 'la batería' : 'la fuente'}.`);
+    const commonGnd = has('DRV:GND', 'NANO:GND') && gndOk;
+    add(commonGnd ? 'ok' : 'bad', commonGnd ? `GND común entre Nano, driver y ${net('DRV:GND').includes('BMS:P-') ? 'batería' : 'fuente'}.` : 'Falta GND común: el − de la fuente (o el P− de la batería) y el GND del Nano deben estar unidos (a través del GND del driver o de un riel).');
 
     const lvl = n => logic(volt(n, out, lv));
     const slp = lvl('DRV:SLP') ?? 1; // pull-up en la placa
@@ -512,7 +743,10 @@ window.createMontaje = function (ctx) {
     if (v === null) { floatAdc = Math.max(0, Math.min(4095, floatAdc + (Math.random() - 0.5) * 220)); adc = Math.round(floatAdc); }
     else adc = Math.round(Math.max(0, Math.min(3.3, v)) / 3.3 * 4095);
     const now = performance.now();
-    if (cargado && adc !== lastAdcSent && now - lastAdcAt > (v === null ? 250 : 40)) { lastAdcSent = adc; lastAdcAt = now; post('/pot', adc); }
+    // Solo la pestaña visible manda la perilla: con varias pestañas abiertas, cada una
+    // mandaría su propia posición y el motor cambiaría de sentido sin parar.
+    const visible = document.visibilityState === 'visible';
+    if (cargado && visible && adc !== lastAdcSent && now - lastAdcAt > (v === null ? 250 : 40)) { lastAdcSent = adc; lastAdcAt = now; post('/pot', adc); }
 
     // Display: combina las combinaciones de niveles con el cableado
     const segs = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'DP'];
@@ -530,6 +764,21 @@ window.createMontaje = function (ctx) {
     const segWired = segNets.filter(n => net(n).some(m => m.startsWith('NANO:'))).length, digWired = digNets.filter(n => net(n).some(m => m.startsWith('NANO:'))).length;
     add(segWired === 8 && digWired === 4 ? 'ok' : 'warn', `Display: ${segWired}/8 segmentos y ${digWired}/4 dígitos conectados al Nano.`);
 
+    // Batería, BMS, cargador y VIN (solo cuando ya se usan)
+    const usaBat = S.wires.some(w => /^(CEL|BMS|CHG|SW|PB)/.test(w.a) || /^(CEL|BMS|CHG|SW|PB)/.test(w.b));
+    if (usaBat) {
+      if (!bat.short) add(bat.series ? 'ok' : 'warn', bat.series ? `Celdas en serie: ${bat.vp.toFixed(1)} V (3 × ${bat.vc.toFixed(2)} V).` : 'Celdas sin unir en serie: une Celda 1 + con Celda 2 − y Celda 2 + con Celda 3 −.');
+      if (bat.senseWrong.length) { add('bad', `BMS: ${bat.senseWrong.map(human).join(', ')} va a la celda equivocada. El orden es B− (celda 1 −), B1 (celda 1 +), B2 (celda 2 +), B+ (celda 3 +); un error daña el BMS.`); danger = true; }
+      else add(bat.sense ? 'ok' : 'warn', bat.sense ? `BMS conectado en orden: salida P+ / P− ${bat.on ? 'activa' : 'cortada (batería vacía)'}.` : `BMS: falta conectar ${bat.missing.map(human).join(', ')}.`);
+      if (bat.usb) add(bat.chgRev ? 'bad' : bat.charging ? 'ok' : bat.chgToPack && bat.on ? 'ok' : 'warn',
+        bat.chgRev ? 'Cargador invertido: BAT va a P+ y GND a P−.' : bat.charging ? `Cargando: ${Math.round(S.bat.soc * 100)} % (carga acelerada en la simulación).` : bat.chgToPack && bat.on ? 'Batería llena: el cargador deja de cargar a 12,6 V.' : 'Cargador enchufado, pero BAT y GND no llegan a P+ y P−.');
+      if (bat.usb && bat.chgRev) danger = true;
+      const vin = volt('NANO:VIN', out, lv);
+      if (vin !== null && !Number.isNaN(vin)) add(vin >= 6 && vin <= 21 ? 'ok' : 'warn', vin >= 6 && vin <= 21 ? `Nano alimentado por VIN (${vin.toFixed(1)} V)${S.pcUsb ? ': ya puedes desconectar el USB del computador.' : ', sin el computador.'}` : `VIN = ${vin.toFixed(1)} V: el Nano ESP32 necesita entre 6 y 21 V en VIN.`);
+    }
+
+    // Con el Nano apagado, los avisos de lógica (VDD, STEP, DIR) son consecuencia, no causa: se ocultan.
+    if (!nanoOn) for (let i = checks.length - 1; i >= 0; i--) if (/^(A4988 sin lógica|STEP sin conectar|STEP está en|DIR al aire|RESET o SLEEP en bajo|RESET quedó al aire|Potenciómetro)/.test(checks[i].text) && checks[i].state !== 'ok') checks.splice(i, 1);
     S.mj.checks = checks; S.mj.danger = danger;
     renderChecks();
     if (dispEl) dispEl.values = S.mj.disp;
@@ -559,7 +808,7 @@ window.createMontaje = function (ctx) {
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      const data = JSON.stringify({ version: 1, wires: S.wires, psu: S.psu, pot: S.pot });
+      const data = JSON.stringify({ version: 2, wires: S.wires, psu: S.psu, pot: S.pot, bat: S.bat, sw: S.sw, pcUsb: S.pcUsb });
       try { localStorage.setItem('biotilt-montaje', data); } catch (e) { /* sin almacenamiento local */ }
       post('/montaje', data);
     }, 300);
@@ -572,9 +821,12 @@ window.createMontaje = function (ctx) {
       S.wires = (data.wires || []).filter(w => pts.has(w.a) && pts.has(w.b));
       if (data.psu) S.psu = data.psu;
       if (typeof data.pot === 'number') { S.pot = data.pot; if (potEl) potEl.value = S.pot; }
+      if (data.bat) S.bat = { soc: Number(data.bat.soc) || 0, usb: !!data.bat.usb };
+      S.sw = !!data.sw;
+      S.pcUsb = data.pcUsb !== false;
     }
     cargado = true;
-    renderPsu(); rebuildNets(); drawWires(); drawHotspots(); updateToolbar(); evaluate(S.tele); onChange(); notify();
+    renderPsu(); renderPcUsb(); rebuildNets(); bat = battery(); buildSup(); renderPower(); drawWires(); drawHotspots(); updateToolbar(); evaluate(S.tele); onChange(); notify();
     say(S.wires.length ? `Montaje cargado: ${S.wires.length} cables.` : 'Haz clic en un agujero y luego en otro para tender un cable. Pasa el cursor sobre un agujero para ver con qué está conectado.');
   }
 
@@ -589,7 +841,7 @@ window.createMontaje = function (ctx) {
   return {
     evaluate, ready,
     // Para la vista 3D: comparte puntos, cables, redes y acciones con la 2D.
-    geo: { W, H, BX, BY, BW, BH, P, colX, rowY, RAIL_Y, NCOL, railHas, DRV_COL0, DRV_TOP, DRV_BOT, POT_COL, DSP_X, DSP_Y, MOT_X, MOT_Y, PSU, NANO_POS },
+    geo: { W, H, BX, BY, BW, BH, P, colX, rowY, RAIL_Y, NCOL, railHas, DRV_COL0, DRV_TOP, DRV_BOT, POT_COL, DSP_X, DSP_Y, MOT_X, MOT_Y, PSU, NANO_POS, CELL, PB, pbX, pbY, POSTES, CHG, BMS, KCD },
     points: () => pts, wires: () => S.wires, bodies: () => bodies,
     netRoot: id => find(id), members: root => members.get(root) || [], human,
     click: clickPoint, cancel, pending: () => pending, selected: () => selected, select: selectWire, remove: removeWire,
@@ -602,5 +854,8 @@ window.createMontaje = function (ctx) {
     clearWires() { S.wires = []; selected = null; cancel(); changed(); },
     inNet: (a, b) => inNet(a, b), label: id => (pts.get(id) || { label: id }).label,
     setPotKnob(v) { if (potEl && Math.abs(potEl.value - v) > 0.5) potEl.value = v; save(); },
+    // Batería e interruptor
+    bat: () => bat, usbToggle, kcdToggle, pcUsbToggle, nanoOn: () => nanoOn,
+    removeWiresAt(prefix) { S.wires = S.wires.filter(w => !w.a.startsWith(prefix) && !w.b.startsWith(prefix)); selected = null; changed(); },
   };
 };

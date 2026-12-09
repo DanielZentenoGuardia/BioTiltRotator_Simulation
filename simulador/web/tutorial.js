@@ -11,7 +11,14 @@ window.createTutorial = function (ctx) {
   const cableDesdeColumna = (col, nodo) => S.wires.some(w =>
     [[w.a, w.b], [w.b, w.a]].some(([x, y]) => new RegExp('^[f-j]' + col + '$').test(x) && con(y, nodo)));
 
-  const ROJO = '#e53935', NEGRO = '#212121', NARANJA = '#fb8c00', AMARILLO = '#fdd835', VERDE = '#43a047', AZUL = '#1e88e5', MORADO = '#8e24aa';
+  // Los programas van en orden: paso1 → paso2 → paso3 → main. Un paso de programa queda
+  // listo si ya cargaste ese programa o uno posterior (así "pendiente" no vuelve atrás).
+  const ORDEN_FW = ['pasos/paso1_motor.cpp', 'pasos/paso2_potenciometro.cpp', 'pasos/paso3_display.cpp', 'main.cpp'];
+  const yaCargado = prog => ORDEN_FW.indexOf(S.current) >= ORDEN_FW.indexOf(prog);
+  const ROJO = '#e53935', NEGRO = '#212121', NARANJA = '#fb8c00', AMARILLO = '#fdd835', VERDE = '#43a047', AZUL = '#1e88e5', MORADO = '#8e24aa', BLANCO = '#f5f5f5';
+  // ¿Ya se pasó a la batería? (entonces los cables de la fuente de laboratorio ya no hacen falta)
+  const enBateria = () => S.wires.some(w => /^(CEL|BMS)/.test(w.a) || /^(CEL|BMS)/.test(w.b));
+  const llegaAPoste = nodo => M.members(M.netRoot(nodo)).some(m => m.startsWith('PB:'));
 
   // ------------------------------------------------------------------
   // Pasos. Cada uno: fase, título, qué hacer, cable sugerido (para
@@ -183,7 +190,7 @@ window.createTutorial = function (ctx) {
     {
       fase: '4 · Potencia (12 V)', titulo: 'Cable 12 · − de la fuente al riel −',
       hacer: 'La fuente debe estar <b>apagada</b>. Con un cable <b>negro</b>, une el borne <b>−</b> de la fuente con el <b>riel inferior −</b>.',
-      cable: ['PSU:-', 'BN59', NEGRO], listo: () => con('PSU:-', 'NANO:GND'),
+      cable: ['PSU:-', 'BN59', NEGRO], listo: () => con('PSU:-', 'NANO:GND') || enBateria(),
       conceptos: [
         C('Regla de oro: cablear sin energía', 'En la vida real, conecta y desconecta cables siempre con la fuente <b>apagada</b>. Un cable que roza el lugar equivocado con la fuente encendida puede quemar el driver o el Nano en un instante.'),
         C('GND común también con la fuente', 'El − de la fuente se une al mismo GND del Nano y del driver. Así, todo el circuito comparte una sola referencia de 0 V.'),
@@ -209,7 +216,7 @@ window.createTutorial = function (ctx) {
     {
       fase: '4 · Potencia (12 V)', titulo: 'Cable 15 · + de la fuente al riel + inferior',
       hacer: 'Con un cable <b>rojo</b>, une el borne <b>+</b> de la fuente con el <b>riel inferior +</b>. No enciendas la fuente todavía.',
-      cable: ['PSU:+', 'BP61', ROJO], listo: () => con('PSU:+', 'DRV:VMOT'),
+      cable: ['PSU:+', 'BP61', ROJO], listo: () => con('PSU:+', 'DRV:VMOT') || enBateria(),
       conceptos: [
         C('Interruptor (vida real)', 'En el prototipo real se puso un interruptor basculante (I/O) <b>en serie</b> en este cable: el + de la fuente va a una pata del interruptor y la otra pata va al riel. En "O" el motor queda sin energía, aunque el Nano siga encendido por USB.'),
         C('Leer un interruptor con el multímetro', 'Para saber qué patas usa, pon el multímetro en continuidad (el símbolo ·)))): el par que <b>pita solo en la posición I</b> es el interruptor. Si dos patas pitan siempre, están unidas por dentro.'),
@@ -220,7 +227,7 @@ window.createTutorial = function (ctx) {
     {
       fase: '5 · Motor', titulo: 'Carga el programa del paso 1',
       hacer: 'Elige el programa <b>pasos/paso1_motor.cpp</b> con el botón de abajo (o en el selector de arriba a la derecha). Este programa da una vuelta en cada sentido, una y otra vez.',
-      programa: 'pasos/paso1_motor.cpp', listo: () => S.current === 'pasos/paso1_motor.cpp',
+      programa: 'pasos/paso1_motor.cpp', listo: () => yaCargado('pasos/paso1_motor.cpp'),
       conceptos: [
         C('Compilar y cargar', 'El código en C++ que escribes se <b>compila</b> (se traduce a instrucciones del microcontrolador) y se <b>carga</b> en el Nano por USB. Con el Nano real, el comando es:<pre class="tut-code">pio run -e paso1 -t upload</pre>El simulador hace lo mismo, pero ejecuta el programa en tu computador.'),
         C('Probar por partes', 'Antes de usar el programa completo, conviene probar cada pieza por separado. Si algo falla, sabes exactamente dónde buscar.'),
@@ -286,7 +293,7 @@ window.createTutorial = function (ctx) {
     {
       fase: '6 · Potenciómetro', titulo: 'Carga el programa del paso 2',
       hacer: 'Elige el programa <b>pasos/paso2_potenciometro.cpp</b>. Ahora la perilla controla la velocidad. Ojo: el motor se moverá de forma rara hasta que conectes el potenciómetro, y eso es esperado.',
-      programa: 'pasos/paso2_potenciometro.cpp', listo: () => S.current === 'pasos/paso2_potenciometro.cpp',
+      programa: 'pasos/paso2_potenciometro.cpp', listo: () => yaCargado('pasos/paso2_potenciometro.cpp'),
       conceptos: [
         C('A0 flotando', 'Sin el potenciómetro, el pin A0 no está conectado a nada: queda <b>flotante</b> y la lectura salta sola, como una antena captando ruido. Por eso el motor cambia de velocidad al azar.'),
       ],
@@ -332,7 +339,7 @@ window.createTutorial = function (ctx) {
     {
       fase: '7 · Display', titulo: 'Carga el programa del paso 3',
       hacer: 'Elige el programa <b>pasos/paso3_display.cpp</b>. Este programa muestra en el display la velocidad que marca la perilla, sin mover el motor.',
-      programa: 'pasos/paso3_display.cpp', listo: () => S.current === 'pasos/paso3_display.cpp',
+      programa: 'pasos/paso3_display.cpp', listo: () => yaCargado('pasos/paso3_display.cpp'),
       conceptos: [
         C('Probar el display aparte', 'El display necesita 12 cables y es fácil equivocarse. Probarlo solo (sin el motor) permite encontrar un cable mal puesto mirando qué segmento o dígito no enciende.'),
       ],
@@ -354,7 +361,7 @@ window.createTutorial = function (ctx) {
     {
       fase: '8 · Todo junto', titulo: 'Carga el programa completo',
       hacer: 'Elige <b>main.cpp</b>: junta el motor, la perilla y el display, y agrega la rampa de aceleración y los comandos por el Monitor serie.',
-      programa: 'main.cpp', listo: () => S.current === 'main.cpp',
+      programa: 'main.cpp', listo: () => yaCargado('main.cpp'),
       conceptos: [
         C('Programa no bloqueante', 'En los pasos 1 y 3 se usó <code>delay()</code>, que congela todo el programa. Si el programa completo hiciera eso, el display se apagaría mientras el motor espera. Por eso <code>main.cpp</code> usa <code>micros()</code>: en cada vuelta de <code>loop()</code>, cada tarea revisa si ya le toca actuar y, si no, deja pasar a la siguiente.'),
         C('setup() y loop()', '<code>setup()</code> se ejecuta una sola vez al encender (o al apretar RESET). <code>loop()</code> se repite para siempre, miles de veces por segundo.'),
@@ -378,9 +385,215 @@ window.createTutorial = function (ctx) {
         C('Comunicación serie', 'El Nano y el computador se mandan texto por el cable USB, letra por letra. Ambos deben usar la misma velocidad: <b>115200 baudios</b>. Al recibir un Enter, el firmware convierte el texto en número con <code>toFloat()</code>.'),
       ],
     },
+
+    // ---------------- 9. Batería 3S ----------------
+    {
+      fase: '9 · Batería 3S', titulo: 'Conoce la batería',
+      hacer: 'Hasta ahora el motor usó la fuente de laboratorio. Para que el rotador sea <b>portátil</b>, la reemplazarás por 3 celdas 18650, un BMS y un cargador USB-C. Abajo a la izquierda del montaje están las <b>3 celdas</b>, la <b>placa preperforada</b>, el <b>cargador</b>, el <b>BMS</b> y el <b>interruptor KCD1</b>. Pulsa <b>Siguiente</b>.',
+      listo: () => true,
+      conceptos: [
+        C('Celda 18650', 'Es una pila de litio recargable de 18 mm × 65 mm. Su voltaje cambia con la carga: <b>4,2 V</b> llena, <b>3,7 V</b> a media carga y <b>3,0 V</b> vacía. Nunca debe bajar de ~2,5 V ni pasar de 4,2 V: por eso se usa un BMS.'),
+        C('¿Por qué 3 en serie (3S)?', 'En serie, los voltajes se suman: 3 × 3,7 V = <b>11,1 V</b> (12,6 V llena, 9 V vacía). El A4988 necesita <b>al menos 8 V</b> en VMOT, así que 2 celdas (7,4 V) no alcanzan y 3 sí. Por la misma razón el cargador debe ser <b>3S</b>: entrega 12,6 V, el máximo del pack.'),
+        C('Seguridad con litio', 'Una celda en cortocircuito entrega decenas de amperes: se calienta, se hincha y puede incendiarse. Arma todo con las celdas <b>fuera del portapilas</b> y conéctalas al final. El simulador te avisa si unes los dos bornes de una celda.'),
+      ],
+    },
+    {
+      fase: '9 · Batería 3S', titulo: 'Cable 35 · Celda 1 + → Celda 2 −',
+      hacer: 'Con un cable <b>blanco</b> (en la vida real, una tira de níquel o el portapilas), une el borne <b>+</b> de la <b>celda 1</b> con el borne <b>−</b> de la <b>celda 2</b>.',
+      cable: ['CEL1:+', 'CEL2:-', BLANCO], listo: () => con('CEL1:+', 'CEL2:-'),
+      conceptos: [
+        C('Conexión en serie', 'En serie, el + de una celda va al − de la siguiente. La corriente pasa por todas una tras otra y los voltajes se suman. Si unieras + con + (en paralelo), el voltaje seguiría siendo 3,7 V.'),
+      ],
+    },
+    {
+      fase: '9 · Batería 3S', titulo: 'Cable 36 · Celda 2 + → Celda 3 −',
+      hacer: 'Con otro cable <b>blanco</b>, une el borne <b>+</b> de la <b>celda 2</b> con el borne <b>−</b> de la <b>celda 3</b>. Mira el voltaje del pack sobre las celdas.',
+      cable: ['CEL2:+', 'CEL3:-', BLANCO], listo: () => con('CEL2:+', 'CEL3:-'),
+      logro: 'Pack 3S armado: entre el − de la celda 1 y el + de la celda 3 hay ~11 V.',
+      conceptos: [
+        C('Celdas parejas', 'Usa celdas del mismo modelo y con carga parecida (mide cada una: no deberían diferir más de 0,1 V). En el prototipo se mezcló una celda de 2400 mAh con dos de 3600 mAh: funciona, pero la más chica se descarga primero y limita la autonomía.'),
+      ],
+    },
+    {
+      fase: '9 · Batería 3S', titulo: 'Desconecta la fuente de laboratorio',
+      hacer: 'Apaga la fuente y <b>quita sus dos cables</b> (+ y −). Desde ahora los 12 V vendrán de la batería.',
+      accion: () => { if (S.psu.on) M.psuToggle(); M.removeWiresAt('PSU:'); },
+      listo: () => !S.psu.on && !S.wires.some(w => w.a.startsWith('PSU') || w.b.startsWith('PSU')),
+      pendiente: 'Esperando que apagues la fuente y quites sus cables…',
+      conceptos: [
+        C('Una sola fuente a la vez', 'Nunca unas la salida de la fuente de laboratorio con la de la batería: si sus voltajes son distintos, una empuja corriente hacia la otra. El simulador lo marca como peligro.'),
+      ],
+    },
+
+    // ---------------- 10. Placa de potencia (preperforada) ----------------
+    {
+      fase: '10 · Placa de potencia', titulo: 'Conoce la placa preperforada',
+      hacer: 'Pasa el cursor sobre los pads de la placa verde: a diferencia de la protoboard, <b>cada agujero está aislado</b>. Los cuadros negros son <b>postes</b> (pines macho soldados) y tienen su nombre: B−, B1, B2, B+, P+ y P−. Pulsa <b>Siguiente</b>.',
+      listo: () => true,
+      conceptos: [
+        C('Protoboard vs. placa preperforada', 'En la protoboard las conexiones son temporales y las hacen láminas internas. En la placa preperforada no hay láminas: cada pad es una isla de cobre, y las uniones se hacen <b>soldando</b>. Es la versión definitiva: no se suelta con las vibraciones del motor.'),
+        C('Postes', 'En cada unión se suelda un <b>pin macho suelto</b> (un "poste"). Todos los cables de esa unión se sueldan juntos en la <b>base del pin</b>, por arriba de la placa y pegados al plástico. Así no hacen falta puentes de estaño ni jumpers, y cada unión se puede medir con el multímetro en la punta del pin.'),
+        C('Soldar bien', 'Calienta el pin y el cable a la vez con la punta del cautín y acerca el estaño al <b>metal</b>, no a la punta. Una buena soldadura queda brillante y con forma de volcán. Si queda opaca o como una bolita, recalienta.'),
+      ],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 37 · BMS B− → poste B−',
+      hacer: 'Con un cable <b>negro</b>, une el pad <b>B−</b> del BMS con el <b>poste B−</b> de la placa.',
+      cable: ['BMS:B-', 'PB:2-1', NEGRO], listo: () => llegaAPoste('BMS:B-'),
+      conceptos: [
+        C('BMS (Battery Management System)', 'Es la placa que <b>protege</b> la batería: corta la salida si una celda baja de ~2,5 V (sobredescarga), si sube de 4,25 V (sobrecarga) o si hay un cortocircuito. Para eso mide <b>cada celda por separado</b> con los cables B−, B1, B2 y B+.'),
+      ],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 38 · Celda 1 − → poste B−',
+      hacer: 'Con un cable <b>negro</b>, une el borne <b>−</b> de la <b>celda 1</b> con el <b>mismo poste B−</b>.',
+      cable: ['CEL1:-', 'PB:2-1', NEGRO], listo: () => con('CEL1:-', 'BMS:B-'),
+      conceptos: [
+        C('El mismo poste', 'El cable del BMS y el de la celda se sueldan en la base del <b>mismo pin</b>. Así quedan unidos, y puedes medir la celda en la punta del pin sin tocar el BMS.'),
+        C('Mide antes de soldar', 'Antes de soldar el cable de una celda, mide el voltaje de su punta suelta respecto del − de la celda 1. Deberías ver ~0 V (B−), ~3,7 V (B1), ~7,4 V (B2) y ~11,1 V (B+). Si un número no calza, ese cable va a otra celda.'),
+      ],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 39 · BMS B1 → poste B1',
+      hacer: 'Con un cable <b>amarillo</b>, une el pad <b>B1</b> del BMS con el <b>poste B1</b>.',
+      cable: ['BMS:B1', 'PB:5-1', AMARILLO], listo: () => llegaAPoste('BMS:B1'),
+      conceptos: [C('B1 = 4,2 V máx.', 'B1 mide la unión entre la celda 1 y la celda 2. En algunos BMS el pad dice "4,2V" en vez de B1: es el voltaje máximo de ese punto con la batería llena.')],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 40 · Celda 1 + / Celda 2 − → poste B1',
+      hacer: 'Con un cable <b>amarillo</b>, une el borne <b>+</b> de la <b>celda 1</b> (que ya está unido al − de la celda 2) con el <b>poste B1</b>.',
+      cable: ['CEL1:+', 'PB:5-1', AMARILLO], listo: () => con('CEL1:+', 'BMS:B1'),
+      conceptos: [C('Balanceo', 'Con B1 y B2, el BMS conoce el voltaje de cada celda. Muchos BMS además <b>balancean</b>: descargan un poco la celda más llena para que las tres terminen la carga con el mismo voltaje.')],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 41 · BMS B2 → poste B2',
+      hacer: 'Con un cable <b>amarillo</b>, une el pad <b>B2</b> del BMS con el <b>poste B2</b>.',
+      cable: ['BMS:B2', 'PB:8-1', AMARILLO], listo: () => llegaAPoste('BMS:B2'),
+      conceptos: [C('B2 = 8,4 V máx.', 'B2 mide la unión entre la celda 2 y la celda 3: dos celdas llenas, 8,4 V.')],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 42 · Celda 2 + / Celda 3 − → poste B2',
+      hacer: 'Con un cable <b>amarillo</b>, une el borne <b>+</b> de la <b>celda 2</b> con el <b>poste B2</b>.',
+      cable: ['CEL2:+', 'PB:8-1', AMARILLO], listo: () => con('CEL2:+', 'BMS:B2'),
+      conceptos: [C('El orden importa', 'Conecta las celdas al BMS en orden: <b>B−, B1, B2 y B+</b>. Si un cable va a la celda equivocada, el BMS recibe un voltaje que no espera y puede dañarse. El simulador lo marca como peligro.')],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 43 · BMS B+ → poste B+',
+      hacer: 'Con un cable <b>naranja</b>, une el pad <b>B+</b> del BMS con el <b>poste B+</b>.',
+      cable: ['BMS:B+', 'PB:11-1', NARANJA], listo: () => llegaAPoste('BMS:B+'),
+      conceptos: [C('B+ = 12,6 V máx.', 'B+ es el + de todo el pack. En este BMS, B+ y P+ son la misma pista: la protección actúa sobre el negativo (P−).')],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 44 · Celda 3 + → poste B+',
+      hacer: 'Con un cable <b>naranja</b>, une el borne <b>+</b> de la <b>celda 3</b> con el <b>poste B+</b>. Mira el LED del BMS.',
+      cable: ['CEL3:+', 'PB:11-1', NARANJA], listo: () => con('CEL3:+', 'BMS:B+'),
+      logro: 'El BMS ya ve las 3 celdas: su salida P+ / P− está activa.',
+      conceptos: [C('Despertar el BMS', 'Algunos BMS arrancan con la salida cortada y "despiertan" solo al conectarles el cargador por primera vez. Si en la vida real mides 0 V entre P+ y P−, enchufa el cargador unos segundos.')],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 45 · BMS P+ → poste P+',
+      hacer: 'Con un cable <b>rojo</b>, une el pad <b>P+</b> del BMS con el <b>poste P+</b>.',
+      cable: ['BMS:P+', 'PB:14-4', ROJO], listo: () => llegaAPoste('BMS:P+'),
+      conceptos: [C('B y P', 'Los pads <b>B</b> van a la <b>batería</b> (Battery) y los <b>P</b> a lo que usa o carga la batería (Pack). Todo lo que consume (el rotador) y el cargador se conectan en P+ y P−, nunca directo a las celdas: así el BMS los protege.')],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 46 · BMS P− → poste P−',
+      hacer: 'Con un cable <b>negro</b>, une el pad <b>P−</b> del BMS con el <b>poste P−</b>.',
+      cable: ['BMS:P-', 'PB:14-7', NEGRO], listo: () => llegaAPoste('BMS:P-'),
+      conceptos: [C('El negativo protegido', 'P− pasa por los transistores (MOSFET) del BMS: cuando detecta un problema, los abre y P− queda desconectado de B−. Por eso el GND del circuito se toma de P−, no de B−.')],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 47 · Cargador BAT → poste P+',
+      hacer: 'Con un cable <b>rojo</b>, une el pad <b>BAT (+)</b> del cargador con el <b>poste P+</b>.',
+      cable: ['CHG:BAT', 'PB:14-4', ROJO], listo: () => con('CHG:BAT', 'BMS:P+'),
+      conceptos: [
+        C('Lección del armado real', 'En el prototipo, el cable rojo del cargador estaba soldado en el pad <b>GND</b> en vez de <b>BAT</b>. Hubo que desoldarlo y moverlo. Antes de soldar, lee la serigrafía de cada pad. Los pads VIN y GND junto al conector USB-C son la <b>entrada</b> de 5 V: no se usan.'),
+      ],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Cable 48 · Cargador GND → poste P−',
+      hacer: 'Con un cable <b>negro</b>, une el pad <b>GND (−)</b> del cargador con el <b>poste P−</b>.',
+      cable: ['CHG:GND', 'PB:14-7', NEGRO], listo: () => con('CHG:GND', 'BMS:P-'),
+      conceptos: [C('Prueba sin celdas', 'En la vida real, prueba el cargador antes de conectarlo a las celdas: con el USB-C enchufado, mide entre BAT y GND. Debe marcar <b>~12,6 V</b>. Si marca 4,2 V u 8,4 V, el cargador es de 1S o 2S y no sirve.')],
+    },
+    {
+      fase: '10 · Placa de potencia', titulo: 'Carga la batería',
+      hacer: 'Haz clic en <b>enchufar</b>, junto al conector USB-C del cargador. El LED se pone rojo mientras carga y verde cuando termina. En la simulación la carga dura ~90 s.',
+      accion: () => { if (!M.bat().usb) M.usbToggle(); },
+      listo: () => M.bat().usb && M.bat().chgToPack && M.bat().on,
+      pendiente: 'Esperando que enchufes el cargador (y que BAT y GND lleguen a P+ y P−)…',
+      conceptos: [
+        C('Carga CC/CV', 'El cargador primero entrega <b>corriente constante</b> (CC, por ejemplo 1 A) mientras el voltaje sube. Al llegar a <b>12,6 V</b> mantiene ese voltaje (CV) y la corriente baja sola. Cuando casi no entra corriente, la batería está llena.'),
+        C('Autonomía', 'Con 3 celdas de 3000 mAh, el pack guarda ~33 Wh. El rotador gasta ~2,6 W a 60 RPM (medido en el prototipo), así que dura unas <b>12 horas</b>.'),
+      ],
+    },
+
+    // ---------------- 11. Interruptor y 12 V al circuito ----------------
+    {
+      fase: '11 · Interruptor y 12 V', titulo: 'Cable 49 · Poste P+ → interruptor',
+      hacer: 'Deja el interruptor en <b>O</b>. Con un cable <b>naranja</b>, une el <b>poste P+</b> con la <b>pata 1</b> del interruptor KCD1.',
+      cable: ['PB:14-4', 'SW:1', NARANJA], listo: () => con('SW:1', 'BMS:P+') || con('SW:2', 'BMS:P+'),
+      conceptos: [C('Interruptor en serie', 'El interruptor corta el <b>+</b> de la batería: en <b>O</b> sus dos patas quedan separadas y nada recibe energía; en <b>I</b> se unen. En el poste P+ quedan tres cables: el P+ del BMS, el BAT del cargador y el del interruptor. Así la batería se puede cargar con el rotador apagado.')],
+    },
+    {
+      fase: '11 · Interruptor y 12 V', titulo: 'Cable 50 · Interruptor → riel de 12 V (J4 +)',
+      hacer: 'Con un cable <b>naranja</b>, une la <b>pata 2</b> del interruptor con el <b>riel inferior +</b> (el de 12 V, donde está VMOT).',
+      cable: ['SW:2', 'BP55', NARANJA], listo: () => (con('SW:2', 'DRV:VMOT') && con('SW:1', 'BMS:P+')) || (con('SW:1', 'DRV:VMOT') && con('SW:2', 'BMS:P+')),
+      conceptos: [C('J4 en la placa definitiva', 'En la placa electrónica soldada, este cable llega a la bornera <b>J4 +</b> (entrada de 12 V), y desde ahí una pista lleva los 12 V a VMOT del A4988 y a VIN del Nano.')],
+    },
+    {
+      fase: '11 · Interruptor y 12 V', titulo: 'Cable 51 · Poste P− → riel − (J4 −)',
+      hacer: 'Con un cable <b>negro</b>, une el <b>poste P−</b> con el <b>riel inferior −</b>.',
+      cable: ['PB:14-7', 'BN53', NEGRO], listo: () => con('BMS:P-', 'NANO:GND'),
+      conceptos: [C('GND común con la batería', 'Igual que con la fuente: el − de la batería (P−) se une al GND del Nano y del driver. Sin esta unión, el driver no entiende los pulsos del Nano.')],
+    },
+    {
+      fase: '11 · Interruptor y 12 V', titulo: 'Cable 52 · VIN del Nano a 12 V',
+      hacer: 'Con un cable <b>naranja</b>, une el pin <b>VIN</b> del Nano (fila de abajo, al lado de GND) con el <b>riel inferior +</b> (12 V).',
+      cable: ['j17', 'BP17', NARANJA], listo: () => con('NANO:VIN', 'SW:2') || con('NANO:VIN', 'SW:1'),
+      conceptos: [
+        C('VIN: la entrada de 6 a 21 V', 'El Nano ESP32 tiene un regulador interno: por <b>VIN</b> acepta entre 6 y 21 V y los convierte en los 3,3 V que usa. Con este cable, el rotador funciona <b>sin el computador</b>. Mientras el USB siga conectado, el Nano elige solo la fuente.'),
+        C('VIN sí, 3V3 y VBUS nunca', 'Los 12 V solo pueden entrar por <b>VIN</b>. Si llegan a 3V3, a VBUS o a cualquier pin D/A, el ESP32 se quema. El simulador lo marca como peligro.'),
+      ],
+    },
+    {
+      fase: '11 · Interruptor y 12 V', titulo: 'Enciende el interruptor',
+      hacer: 'Haz clic en el interruptor <b>KCD1</b> para pasarlo a <b>I</b>. El motor debe girar con la energía de la batería.',
+      accion: () => { if (!S.sw) M.kcdToggle(); },
+      listo: () => !!(S.sw && S.mj && S.mj.motor.ok && con('DRV:VMOT', 'BMS:P+')),
+      pendiente: 'Esperando que el motor gire con la batería. Si no gira, revisa la lista de revisión bajo el montaje.',
+      conceptos: [
+        C('Lo que corta el interruptor', 'En <b>O</b> quedan sin energía el motor y el Nano (si no está el USB). El BMS y el cargador quedan antes del interruptor: la batería se puede cargar con el rotador apagado.'),
+        C('Antes de cerrar la caja', 'Mide con el multímetro: P+ a P− ≈ 11–12,6 V; J4 + a J4 − igual con el interruptor en I y 0 V en O; VIN del Nano ≈ 12 V. Revisa que ningún cable pelado toque otro.'),
+      ],
+    },
+    {
+      fase: '11 · Interruptor y 12 V', titulo: 'Desconecta el computador',
+      hacer: 'El USB del computador solo se usó para <b>cargar el programa</b> y alimentar el Nano mientras armabas. Haz clic en <b>desconectar USB</b>, bajo el computador (o en el computador, en la vista 3D). El rotador debe seguir girando con la batería.',
+      accion: () => { if (S.pcUsb !== false) M.pcUsbToggle(); },
+      listo: () => !!(S.pcUsb === false && M.nanoOn() && S.mj && S.mj.motor.ok),
+      pendiente: 'Esperando que desconectes el USB y que el rotador siga girando. Si el Nano se apaga, revisa el cable de VIN al riel de 12 V y el interruptor.',
+      conceptos: [
+        C('Para qué servía el USB', 'Por el USB se carga el firmware en el Nano y se usa el Monitor serie. Mientras armabas, también le daba 5 V al Nano. Una vez cargado, el programa queda guardado en la memoria del ESP32: no hace falta el computador para que funcione.'),
+        C('Si quieres reprogramarlo', 'Vuelve a conectar el USB. Puede quedar conectado junto con la batería: el Nano toma la energía de la fuente que corresponda.'),
+      ],
+    },
+    {
+      fase: '11 · Interruptor y 12 V', titulo: 'Cargar después de usar: USB al cargador, no al Nano',
+      hacer: 'Terminaste de usar el rotador y toca cargarlo. Pasa el interruptor <b>KCD1</b> a <b>O</b> y haz clic en <b>enchufar</b>, junto al USB-C del <b>cargador 3S</b>. El USB del Nano queda desconectado.',
+      accion: () => { if (S.sw) M.kcdToggle(); if (S.pcUsb !== false) M.pcUsbToggle(); if (!M.bat().usb) M.usbToggle(); },
+      listo: () => !!(!S.sw && S.pcUsb === false && M.bat().usb && !M.bat().chgRev && M.bat().chgToPack),
+      pendiente: 'Esperando: interruptor en O, cargador enchufado y USB del Nano desconectado.',
+      conceptos: [
+        C('Dos USB-C, dos trabajos', '<ul><li><b>USB del Nano:</b> carga el programa (firmware) y abre el Monitor serie. Solo se usa al programar.</li><li><b>USB del cargador 3S:</b> recibe 5 V y los sube a 12,6 V para cargar la batería por P+ y P−. Es el que se usa en el día a día.</li></ul>Si confundes los cables, no pasa nada grave: el Nano no carga la batería y el cargador no programa el Nano.'),
+        C('Cargar con el interruptor en O', 'El cargador y el BMS están <b>antes</b> del interruptor: la batería se carga aunque el rotador esté apagado. Así el motor no gasta energía mientras carga.'),
+        C('Qué cargador usar', 'Usa un cargador de pared de <b>5 V y al menos 2 A</b> (de celular sirve). El puerto USB de un computador entrega menos corriente: la carga es más lenta o se puede cortar. Revisa en la ficha de tu módulo cuánta corriente pide a la entrada.'),
+        C('El LED del cargador', 'Rojo mientras carga, verde cuando la batería llega a 12,6 V. Con celdas vacías, una carga completa toma varias horas. En el simulador está acelerada (~90 s).'),
+      ],
+    },
     {
       fase: '¡Terminaste!', titulo: 'Circuito completo',
-      hacer: '<p>Armaste el BioTilt Rotator completo: 34 cables, 4 programas y los conceptos clave de cada parte.</p><p><b>¿Y ahora?</b> Ármalo en la vida real siguiendo la guía del proyecto <b>BioTiltRotator_Replicate</b>. Antes de encender, revisa:</p><ul><li>GND común entre la fuente, el driver y el Nano.</li><li>VDD a 3.3 V y VMOT a 12 V (nunca al revés).</li><li>Condensador de 100 µF en VMOT.</li><li>Vref ajustado para tu motor.</li><li>El motor se conecta y desconecta solo con la fuente apagada.</li></ul>',
+      hacer: '<p>Armaste el BioTilt Rotator completo y portátil: 52 cables, 4 programas, la batería 3S con su BMS y cargador, y los conceptos clave de cada parte.</p><p><b>¿Y ahora?</b> Ármalo en la vida real siguiendo la guía del proyecto <b>BioTiltRotator_Replicate</b>. Antes de encender, revisa:</p><ul><li>GND común entre la batería (P−), el driver y el Nano.</li><li>VDD a 3.3 V y VMOT a 12 V (nunca al revés).</li><li>Los 12 V entran al Nano solo por VIN.</li><li>Condensador de 100 µF en VMOT.</li><li>Vref ajustado para tu motor.</li><li>Celdas al BMS en orden: B−, B1, B2, B+.</li><li>El cargador en P+ / P− (BAT a P+).</li><li>El motor se conecta y desconecta solo con el interruptor en O.</li><li>Con el firmware cargado, el rotador funciona sin el computador.</li><li>Para cargar: interruptor en O y USB-C en el cargador (5 V, 2 A), no en el Nano.</li></ul>',
       listo: () => true,
       conceptos: [
         C('Experimenta', 'Prueba cambiar cosas y mira qué pasa:<ul><li>Pon MS2 a 3.3 V: el eje gira más lento que lo que dice el display.</li><li>Quita el cable de A0: el motor se vuelve loco.</li><li>Cambia <code>ACELERACION_RPM_POR_SEGUNDO</code> en <code>main.cpp</code> y guarda: el simulador recompila solo.</li></ul>'),
@@ -414,7 +627,8 @@ window.createTutorial = function (ctx) {
     $('tutTitulo').textContent = p.titulo;
     let hacer = p.hacer;
     if (p.cable && !p.cable[1].startsWith('PSU') && !p.cable[0].startsWith('PSU')) {
-      hacer += `<p class="tut-sug">Sugerencia: de <b>${esc(M.label(p.cable[0]))}</b> a <b>${esc(M.label(p.cable[1]))}</b>. Cualquier agujero de la misma columna o riel también sirve.</p>`;
+      const otro = p.cable.some(x => /^(CEL|BMS|CHG|SW|PB)/.test(x));
+      hacer += `<p class="tut-sug">Sugerencia: de <b>${esc(M.label(p.cable[0]))}</b> a <b>${esc(M.label(p.cable[1]))}</b>. ${otro ? 'En la placa preperforada usa el poste indicado: los pads no están unidos entre sí.' : 'Cualquier agujero de la misma columna o riel también sirve.'}</p>`;
     }
     $('tutHacer').innerHTML = hacer;
     $('tutConceptos').innerHTML = (p.conceptos || []).map((c, k) =>
@@ -478,7 +692,7 @@ window.createTutorial = function (ctx) {
     const b = $('tutReset');
     if (!b.dataset.confirm) { b.dataset.confirm = 1; b.textContent = '¿Seguro? Borra todos los cables'; setTimeout(() => { delete b.dataset.confirm; b.textContent = 'Empezar de cero'; }, 3000); return; }
     delete b.dataset.confirm; b.textContent = 'Empezar de cero';
-    M.clearWires(); if (S.psu.on) M.psuToggle();
+    M.clearWires(); if (S.psu.on) M.psuToggle(); if (S.sw) M.kcdToggle(); if (M.bat().usb) M.usbToggle(); if (S.pcUsb === false) M.pcUsbToggle();
     if (S.current !== 'main.cpp') { S.current = 'main.cpp'; post('/fw', 'main.cpp'); }
     ir(0);
   };

@@ -8,7 +8,7 @@ Está pensado para personas que **recién empiezan en electrónica**. Cuando ter
 
 ## Qué vas a hacer
 
-El panel **Armado guiado** te lleva por 46 pasos y 34 cables, divididos en etapas:
+El panel **Armado guiado** te lleva por 71 pasos y 52 cables, divididos en etapas:
 
 | Etapa | Qué conectas | Conceptos que aprendes |
 |---|---|---|
@@ -21,6 +21,9 @@ El panel **Armado guiado** te lleva por 46 pasos y 34 cables, divididos en etapa
 | 6 · Potenciómetro | GND, 3.3 V y cursor a A0 | Divisor de tensión, ADC, ruido, zona muerta |
 | 7 · Display | 8 segmentos y 4 comunes | LED, resistencia limitadora, cátodo común, multiplexado |
 | 8 · Todo junto | — | Programa no bloqueante, rampa de aceleración, comunicación serie |
+| 9 · Batería 3S | 2 tiras de níquel entre celdas; se retira la fuente | Celdas 18650, conexión en serie, seguridad del litio |
+| 10 · Placa de potencia | BMS (B−, B1, B2, B+, P+, P−) y cargador USB-C a los postes de la placa preperforada | BMS y balanceo, orden de los cables de sensado, carga CC/CV |
+| 11 · Interruptor y 12 V | P+ → KCD1 → VMOT, P− → GND, VIN del Nano a 12 V; al final se desconecta el USB del computador y se carga la batería por el USB del cargador | Corte de energía, alimentación sin computador, autonomía |
 
 **Cómo funciona cada paso:**
 - Te dice **qué cable conectar**, con un agujero sugerido. Cualquier agujero equivalente (de la misma columna o riel) también sirve.
@@ -61,6 +64,9 @@ Para usar otro compilador: `CXX=g++ python3 simulador/server.py`.
 | Girar la cámara 3D | Arrastrar · rueda = zoom · clic derecho = desplazar |
 | Encender la fuente o elegir el voltaje | Clic en la fuente |
 | Girar el potenciómetro | Arrastrar la perilla |
+| Enchufar o desenchufar el cargador | Clic en "enchufar" (2D) o en el cargador (3D) |
+| Encender o apagar el interruptor KCD1 | Clic en el interruptor |
+| Conectar o desconectar el USB del computador | Clic en "desconectar USB" (2D) o en el computador (3D) |
 
 El montaje se guarda solo (en `simulador/montaje.json`), así que puedes cerrar y seguir después.
 
@@ -111,6 +117,7 @@ simulador/server.py ──► navegador: simulador/web/
 - El tiempo es aproximado: no reproduce la temporización exacta del ESP32.
 - El simulador no dibuja las resistencias del display, el condensador ni el interruptor. El tutorial explica dónde van en la vida real.
 - La pérdida de pasos se estima con un umbral fijo (~1400 pasos completos por segundo).
+- La carga de la batería está acelerada (0 → 100 % en ~90 s) y el modelo de las celdas es simplificado: voltaje lineal entre 3,0 y 4,2 V por celda, sin resistencia interna ni descarga por consumo del motor.
 
 ## Licencias de terceros
 - [three.js](https://threejs.org/) (MIT): `simulador/web/vendor/LICENSE-three.txt`

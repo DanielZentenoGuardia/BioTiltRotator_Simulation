@@ -54,6 +54,7 @@ export function init3d({ S, M, setPot, host }) {
     return box(w, h, d, m, x, y, z);
   };
   const GOLD = mat(0xd4b04a, { metalness: 0.8, roughness: 0.35 });
+  const dummy0 = new THREE.Object3D();
   const BLACK = mat(0x1d1f21, { roughness: 0.8 });
 
   // mesa
@@ -119,12 +120,14 @@ export function init3d({ S, M, setPot, host }) {
 
   // cable USB y computador
   const lapC = to3(76, 262, 0);
-  box(14, 1, 10, mat(0x3b4449), lapC.x, 0.5, lapC.z);
+  const lapBase = box(14, 1, 10, mat(0x3b4449), lapC.x, 0.5, lapC.z);
   const scrTex = canvasTex(256, 160, c => { c.fillStyle = '#1b2b36'; c.fillRect(0, 0, 256, 160); c.fillStyle = '#9fd3e6'; c.font = 'bold 26px IBM Plex Mono, monospace'; c.textAlign = 'center'; c.fillText('USB 5 V', 128, 70); c.font = '18px IBM Plex Mono, monospace'; c.fillText('computador', 128, 105); });
   const scr = new THREE.Mesh(new THREE.BoxGeometry(14, 9, 0.4), [BLACK, BLACK, BLACK, BLACK, new THREE.MeshStandardMaterial({ map: scrTex, emissive: 0xffffff, emissiveMap: scrTex, emissiveIntensity: 0.5 }), BLACK]);
   scr.position.set(lapC.x, 5, lapC.z - 5.5); scr.rotation.x = -0.25; scr.castShadow = true; scene.add(scr);
   const usbCurve = new THREE.CubicBezierCurve3(new THREE.Vector3(usbC.x - 1.5, usbC.y, usbC.z), new THREE.Vector3(usbC.x - 10, usbC.y, usbC.z), new THREE.Vector3(lapC.x + 14, 0.6, lapC.z), new THREE.Vector3(lapC.x + 7, 0.6, lapC.z));
   const usbCable = new THREE.Mesh(new THREE.TubeGeometry(usbCurve, 40, 0.55, 10), mat(0x2f3438)); usbCable.castShadow = true; scene.add(usbCable);
+  // clic en el computador o en su cable: conecta o desconecta el USB del Nano
+  const pcParts = [lapBase, scr, usbCable];
 
   // ---------------- A4988 ----------------
   const dx0 = g.colX(g.DRV_COL0) - 0.75 * g.P, dx1 = g.colX(g.DRV_COL0 + 7) + 0.75 * g.P, dz0 = g.rowY('e') - 0.9 * g.P, dz1 = g.rowY('h') + 0.9 * g.P;
@@ -212,14 +215,96 @@ export function init3d({ S, M, setPot, host }) {
     const p = pts.get(id), c = to3(p.x, p.y, PS_H + 0.8);
     const post = cyl(0.9, 1.6, mat(col, { roughness: 0.4 })); post.position.copy(c);
   }
-  const ptHeight = p => p.id.startsWith('PSU') ? PS_H + 1.6 : p.id.startsWith('DSP') ? 1.2 : p.id.startsWith('MOT') ? 2.4 : BB_H;
+  // ---------------- batería 3S, placa preperforada, cargador, BMS e interruptor ----------------
+  const CELL_R3 = g.CELL.r * K, PB_H = 1.6, MOD_H = 1.4, KCD_H = 3;
+  const cellLen = (g.CELL.x1 - g.CELL.x0) * K;
+  for (const c of [1, 2, 3]) {
+    const y = g.CELL.y[c], cc = to3((g.CELL.x0 + g.CELL.x1) / 2, y, CELL_R3);
+    const body = cyl(CELL_R3, cellLen, mat(c === 3 ? 0x8e44ad : 0x3a8fd9, { roughness: 0.4 }), scene, 32);
+    body.rotation.z = Math.PI / 2; body.position.copy(cc);
+    const capC = to3(g.CELL.negLeft[c] ? g.CELL.x1 + 1 : g.CELL.x0 - 1, y, CELL_R3);
+    const cap = cyl(CELL_R3 * 0.4, 0.5, mat(0xcfd3d8, { metalness: 0.9, roughness: 0.2 }), scene, 16); cap.rotation.z = Math.PI / 2; cap.position.copy(capC);
+    for (const end of [g.CELL.x0 - 6, g.CELL.x1 + 6]) { const t = to3(end, y, 0.6); box(1.2, 1.2, 1.6, mat(0xbfc3c8, { metalness: 0.9, roughness: 0.25 }), t.x, 0.6, t.z); }
+  }
+  const batTex = canvasTex(512, 64, (c, w, h) => {
+    const b = M.bat(); c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(20,28,32,.82)'; c.fillRect(0, 0, w, h);
+    c.fillStyle = b.short ? '#ff6b5b' : '#e8f4f5'; c.font = 'bold 30px IBM Plex Mono, monospace';
+    c.fillText('Pack 3S: ' + (b.short ? 'CORTOCIRCUITO' : b.on ? `${b.vp.toFixed(1)} V · ${Math.round(S.bat.soc * 100)} %` : b.series ? `${b.vp.toFixed(1)} V, BMS sin conectar` : 'celdas sueltas'), 14, 42);
+  });
+  const batLbl = new THREE.Mesh(new THREE.PlaneGeometry(20, 2.5), new THREE.MeshBasicMaterial({ map: batTex, transparent: true }));
+  const blc = to3(g.CELL.x0 + 100, g.CELL.y[3] - 30, 0.05); batLbl.position.set(blc.x, 0.05, blc.z); batLbl.rotation.x = -Math.PI / 2; scene.add(batLbl);
+  // placa preperforada con pads aislados y postes
+  const pbw = (g.PB.cols - 1) * g.P + 20, pbh = (g.PB.rows - 1) * g.P + 20;
+  const pbc = to3(g.pbX(0) - 10 + pbw / 2, g.pbY(0) - 10 + pbh / 2, PB_H / 2);
+  box(pbw * K, PB_H, pbh * K, mat(0x1f8a4c, { roughness: 0.7 }), pbc.x, pbc.y, pbc.z);
+  {
+    const padGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.1, 12);
+    const pads = new THREE.InstancedMesh(padGeo, mat(0xd6d9de, { metalness: 0.8, roughness: 0.3 }), g.PB.cols * g.PB.rows);
+    let i = 0;
+    for (let c = 0; c < g.PB.cols; c++) for (let r = 0; r < g.PB.rows; r++) { dummy0.position.copy(to3(g.pbX(c), g.pbY(r), PB_H + 0.05)); dummy0.updateMatrix(); pads.setMatrixAt(i++, dummy0.matrix); }
+    scene.add(pads);
+    for (const id of Object.keys(g.POSTES)) {
+      const p = pts.get(id), c = to3(p.x, p.y, 0);
+      box(0.95, 0.9, 0.95, BLACK, c.x, PB_H + 0.45, c.z);
+      box(0.2, 2.2, 0.2, GOLD, c.x, PB_H + 1.1, c.z);
+    }
+  }
+  const postTex = canvasTex(Math.round(pbw * 4), Math.round(pbh * 4), (c, w, h) => {
+    c.clearRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = 'bold 26px IBM Plex Mono, monospace'; c.textAlign = 'center';
+    for (const [id, n] of Object.entries(g.POSTES)) { const p = pts.get(id); c.fillText(n, (p.x - g.pbX(0) + 10) * 4, (p.y - g.pbY(0) + 10 - 5) * 4); }
+  });
+  const postLbl = new THREE.Mesh(new THREE.PlaneGeometry(pbw * K, pbh * K), new THREE.MeshBasicMaterial({ map: postTex, transparent: true, depthWrite: false }));
+  postLbl.position.set(pbc.x, PB_H + 0.12, pbc.z); postLbl.rotation.x = -Math.PI / 2; scene.add(postLbl);
+  // módulos: cargador y BMS (texturas con sus pads)
+  const modTex = (R, draw) => canvasTex(Math.round(R.w * 4), Math.round(R.h * 4), (c, w, h) => { c.fillStyle = '#2e8b57'; c.fillRect(0, 0, w, h); draw(c, w, h); });
+  const padsOn = (c, R, ids) => { c.fillStyle = '#d4af37'; for (const id of ids) { const p = pts.get(id); c.fillRect((p.x - R.x - 3.5) * 4, (p.y - R.y - 3.5) * 4, 28, 28); } };
+  const chgTex = modTex(g.CHG, (c, w, h) => {
+    const b = M.bat(); padsOn(c, g.CHG, ['CHG:BAT', 'CHG:GND']);
+    c.fillStyle = '#fff'; c.font = 'bold 30px IBM Plex Mono, monospace'; c.fillText('BAT +', 88, 76); c.fillText('GND −', 88, 172);
+    c.textAlign = 'center'; c.font = 'bold 26px IBM Plex Mono, monospace'; c.fillText('USB-C 3S', 260, 50);
+    c.fillStyle = b.chgRev ? '#ff3b30' : !b.usb ? '#16301f' : b.charging ? '#ff4d3a' : '#4cff7a'; c.beginPath(); c.arc(256, 144, 16, 0, 7); c.fill();
+  });
+  const chC = to3(g.CHG.x + g.CHG.w / 2, g.CHG.y + g.CHG.h / 2, MOD_H / 2);
+  const chgMesh = topTextured(g.CHG.w * K, MOD_H, g.CHG.h * K, chgTex, 0x1d5e3a, chC.x, chC.y, chC.z); chgMesh.userData.usb = true;
+  const usbPort = to3(g.CHG.x + g.CHG.w - 4, g.CHG.y + 26, 0);
+  const usbMesh = box(1.6, 1, 1.2, mat(0xbfc3c8, { metalness: 0.9, roughness: 0.25 }), usbPort.x, MOD_H + 0.5, usbPort.z); usbMesh.userData.usb = true;
+  const usbPlugCable = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CubicBezierCurve3(
+    new THREE.Vector3(usbPort.x + 0.8, MOD_H + 0.5, usbPort.z), new THREE.Vector3(usbPort.x + 6, MOD_H + 0.5, usbPort.z),
+    new THREE.Vector3(usbPort.x + 6, 0.5, usbPort.z - 8), new THREE.Vector3(usbPort.x + 12, 0.5, usbPort.z - 9)), 30, 0.5, 8), mat(0x2f3438));
+  scene.add(usbPlugCable); usbPlugCable.userData.usb = true;
+  const bmsTex = modTex(g.BMS, (c) => {
+    const b = M.bat(); padsOn(c, g.BMS, ['BMS:B-', 'BMS:B1', 'BMS:B2', 'BMS:B+', 'BMS:P+', 'BMS:P-']);
+    c.fillStyle = '#fff'; c.font = 'bold 28px IBM Plex Mono, monospace'; c.textAlign = 'center';
+    [['B−', 14], ['B1', 50], ['B2', 86], ['B+', 122]].forEach(([n, dx]) => c.fillText(n, dx * 4, 28 * 4 + 6));
+    c.textAlign = 'right'; c.fillText('P+', (g.BMS.w - 24) * 4, 30 * 4); c.fillText('P−', (g.BMS.w - 24) * 4, 60 * 4);
+    c.fillStyle = '#222'; c.fillRect(80, 152, 88, 72); c.fillRect(224, 152, 88, 72);
+    c.fillStyle = '#e8f5ec'; c.textAlign = 'center'; c.fillText('BMS 3S', 440, 200);
+    c.fillStyle = b.on ? '#4cff7a' : '#16301f'; c.beginPath(); c.arc(440, 240, 12, 0, 7); c.fill();
+  });
+  const bmC = to3(g.BMS.x + g.BMS.w / 2, g.BMS.y + g.BMS.h / 2, MOD_H / 2);
+  topTextured(g.BMS.w * K, MOD_H, g.BMS.h * K, bmsTex, 0x1d5e3a, bmC.x, bmC.y, bmC.z);
+  // interruptor KCD1
+  const kc = to3(g.KCD.x, g.KCD.y, 0);
+  const kcdBody = cyl(g.KCD.r * K, KCD_H, mat(0x1d1f21, { roughness: 0.7 }), scene, 32); kcdBody.position.set(kc.x, KCD_H / 2, kc.z); kcdBody.userData.kcd = true;
+  const rocker = box(3, 0.9, 3.4, mat(0xc0392b), kc.x, KCD_H + 0.5, kc.z); rocker.userData.kcd = true;
+  for (const id of ['SW:1', 'SW:2']) { const p = pts.get(id), t = to3(p.x, p.y, 0); box(0.3, 1, (p.y - g.KCD.y - g.KCD.r + 4) * K, mat(0xc9ccd1, { metalness: 0.8 }), t.x, 0.5, (t.z + kc.z + (g.KCD.r - 4) * K) / 2); }
+  function syncPower() {
+    const b = M.bat();
+    batTex.redraw(); chgTex.redraw(); bmsTex.redraw();
+    usbPlugCable.visible = b.usb;
+    usbCable.visible = S.pcUsb !== false;
+    rocker.rotation.z = S.sw ? 0.25 : -0.25; rocker.material.color.set(S.sw ? 0xe74c3c : 0x55595d);
+  }
+
+  const ptHeight = p => p.id.startsWith('PSU') ? PS_H + 1.6 : p.id.startsWith('DSP') ? 1.2 : p.id.startsWith('MOT') ? 2.4
+    : p.id.startsWith('CEL') ? 1.2 : p.id.startsWith('PB') ? (g.POSTES[p.id] ? PB_H + 2.2 : PB_H + 0.1) : p.id.startsWith('BMS') || p.id.startsWith('CHG') ? MOD_H + 0.05 : p.id.startsWith('SW') ? 1 : BB_H;
 
   // ---------------- conector del motor y rotador ----------------
+  // Los cables del driver llegan directo a los pines de la tapa trasera del NEMA 17
+  // (sin conector intermedio). Su posición sigue la inclinación del rotador.
   const motPins = [...pts.values()].filter(p => p.id.startsWith('MOT:'));
-  const mcx = motPins.reduce((a, p) => a + p.x, 0) / motPins.length, mcy = motPins[0].y + 4;
-  const mcC = to3(mcx, mcy, 1);
-  box(motPins.length * g.P * K + 0.6, 2, 1.6, BLACK, mcC.x, 1, mcC.z);
-  for (const p of motPins) { const c = to3(p.x, p.y, 2.2); box(0.25, 0.9, 0.25, GOLD, c.x, c.y, c.z); }
+  const motWorld = new Map();
+  const pos3 = (p, dh = 0) => motWorld.has(p.id) ? motWorld.get(p.id).clone().add(new THREE.Vector3(0, dh * 0.3, 0)) : to3(p.x, p.y, ptHeight(p) + dh);
 
   // Rotador detrás de la protoboard: el tambor apunta hacia la derecha (+X)
   // para verlo de perfil desde la cámara inicial.
@@ -260,20 +345,24 @@ export function init3d({ S, M, setPot, host }) {
   const mark = box(1.2 * MM, 1.2 * MM, DL, mat(0xf0913b, { emissive: 0xf0913b, emissiveIntensity: 0.3 }), 0, DR + 1.5 * MM, -22 * MM - DL / 2, drum);
   mark.castShadow = false;
 
-  // cable de 4 hilos: conector -> motor
-  const motCableEnd = new THREE.Vector3();
-  const motorCables = [0x1d1d1d, 0x2e9e4f, 0xd83a2e, 0x2563eb].map((col, i) => {
-    const m = new THREE.Mesh(new THREE.BufferGeometry(), mat(col, { roughness: 0.5 })); m.castShadow = true; scene.add(m); m.userData.i = i; return m;
+  // pines del motor en la tapa trasera (A+, A−, B+, B−), con su rótulo
+  const motLocal = new Map();
+  const MOT_ORDER = ['A+', 'A-', 'B+', 'B-'];
+  box(4 * 0.9 + 0.8, 1.6, 1.2, BLACK, 0, -NEMA / 2 + 1.4, 40 * MM + 0.6, motor);
+  motPins.forEach(p => {
+    const i = Math.max(0, MOT_ORDER.indexOf(p.id.slice(4)));
+    const v = new THREE.Vector3((i - 1.5) * 0.9, -NEMA / 2 + 1.4, 40 * MM + 1.6);
+    motLocal.set(p.id, v);
+    const pin = box(0.25, 0.25, 0.9, GOLD, v.x, v.y, v.z - 0.3, motor); pin.castShadow = false;
   });
-  function updateMotorCable() {
+  const motLbl = canvasTex(256, 64, c => { c.fillStyle = '#1b1d1f'; c.fillRect(0, 0, 256, 64); c.fillStyle = '#e8e8e8'; c.font = 'bold 30px IBM Plex Mono, monospace'; c.textAlign = 'center'; MOT_ORDER.forEach((n, i) => c.fillText(n.replace('-', '−'), 32 + i * 64, 44)); });
+  const motLblM = new THREE.Mesh(new THREE.PlaneGeometry(4 * 0.9 + 0.6, 0.9), new THREE.MeshStandardMaterial({ map: motLbl }));
+  motLblM.position.set(0, -NEMA / 2 + 2.9, 40 * MM + 0.05); motor.add(motLblM);
+  function updateMotPins() {
     yaw.updateMatrixWorld(true);
-    for (const m of motorCables) {
-      const i = m.userData.i, start = to3(motPins[0].x + i * g.P, mcy + 8, 1);
-      motCableEnd.set((i - 1.5) * 0.5, -NEMA / 2 + 1, 38 * MM); tilt.localToWorld(motCableEnd);
-      const curve = new THREE.CubicBezierCurve3(start, start.clone().add(new THREE.Vector3(0, 0, 8)), motCableEnd.clone().add(new THREE.Vector3(0, -6, 10)), motCableEnd.clone());
-      m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(curve, 30, 0.22, 6);
-    }
+    for (const [id, v] of motLocal) motWorld.set(id, tilt.localToWorld(v.clone()));
   }
+  updateMotPins();
   let lastTilt = null;
 
   // ---------------- puntos de conexión (clic) ----------------
@@ -281,7 +370,11 @@ export function init3d({ S, M, setPot, host }) {
   const hitGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10);
   const hits = new THREE.InstancedMesh(hitGeo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), hitList.length);
   const dummy = new THREE.Object3D();
-  hitList.forEach((p, i) => { dummy.position.copy(to3(p.x, p.y, ptHeight(p) + 0.12)); dummy.updateMatrix(); hits.setMatrixAt(i, dummy.matrix); });
+  function placeHits() {
+    hitList.forEach((p, i) => { dummy.position.copy(pos3(p, 0.12)); dummy.updateMatrix(); hits.setMatrixAt(i, dummy.matrix); });
+    hits.instanceMatrix.needsUpdate = true; hits.computeBoundingSphere && hits.computeBoundingSphere();
+  }
+  placeHits();
   scene.add(hits);
   const ringGeo = new THREE.TorusGeometry(0.55, 0.12, 8, 20); ringGeo.rotateX(Math.PI / 2);
   const rings = new THREE.InstancedMesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x2e9be6 }), hitList.length);
@@ -292,7 +385,7 @@ export function init3d({ S, M, setPot, host }) {
   const wireGroup = new THREE.Group(); scene.add(wireGroup);
   const pinMat = mat(0xbfc6ca, { metalness: 0.85, roughness: 0.3 });
   function wireCurve(a, b) {
-    const A = to3(a.x, a.y, ptHeight(a) + 0.3), B = to3(b.x, b.y, ptHeight(b) + 0.3);
+    const A = pos3(a, 0.3), B = pos3(b, 0.3);
     const h = 1.5 + Math.min(14, A.distanceTo(B) * 0.22);
     return new THREE.CubicBezierCurve3(A, A.clone().add(new THREE.Vector3(0, h, 0)), B.clone().add(new THREE.Vector3(0, h, 0)), B);
   }
@@ -306,7 +399,7 @@ export function init3d({ S, M, setPot, host }) {
       const m = new THREE.Mesh(new THREE.TubeGeometry(wireCurve(a, b), 48, sel ? 0.36 : 0.28, 8),
         new THREE.MeshStandardMaterial({ color: w.color, roughness: 0.45, emissive: sel ? 0xf0913b : 0x000000, emissiveIntensity: sel ? 0.6 : 0 }));
       m.castShadow = true; m.userData.wire = w.id; wireGroup.add(m); wireMeshes.push(m);
-      for (const p of [a, b]) { const e = cyl(0.3, 1.1, pinMat, wireGroup, 8); e.position.copy(to3(p.x, p.y, ptHeight(p) + 0.1)); }
+      for (const p of [a, b]) { const e = cyl(0.3, 1.1, pinMat, wireGroup, 8); e.position.copy(pos3(p, 0.1)); if (motWorld.has(p.id)) e.visible = false; }
     }
   }
   const rubberGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
@@ -333,10 +426,10 @@ export function init3d({ S, M, setPot, host }) {
     const id = p ? p.id : null;
     if (id !== hoverId) { hoverId = id; showNet(); showTip(p, e); }
     else if (p) moveTip(e);
-    renderer.domElement.style.cursor = p ? (p.pin ? 'not-allowed' : 'crosshair') : ray.intersectObjects([knobBody, knobMark]).length ? 'ew-resize' : ray.intersectObjects(wireMeshes).length || ray.intersectObject(psuMesh).length ? 'pointer' : 'grab';
+    renderer.domElement.style.cursor = p ? (p.pin ? 'not-allowed' : 'crosshair') : ray.intersectObjects([knobBody, knobMark]).length ? 'ew-resize' : ray.intersectObjects(wireMeshes).length || ray.intersectObjects([psuMesh, chgMesh, usbMesh, kcdBody, rocker, ...pcParts]).length ? 'pointer' : 'grab';
     if (M.pending()) {
       const hit = new THREE.Vector3(); if (ray.ray.intersectPlane(plane, hit)) {
-        const a = pts.get(M.pending()); rubberGeo.setFromPoints([to3(a.x, a.y, ptHeight(a) + 0.3), hit]); rubber.computeLineDistances(); rubber.visible = true;
+        const a = pts.get(M.pending()); rubberGeo.setFromPoints([pos3(a, 0.3), hit]); rubber.computeLineDistances(); rubber.visible = true;
       }
     }
   });
@@ -348,6 +441,10 @@ export function init3d({ S, M, setPot, host }) {
     if (p) { M.click(p.id); return; }
     const w = ray.intersectObjects(wireMeshes)[0];
     if (w) { M.select(w.object.userData.wire); return; }
+    const pc = ray.intersectObjects(pcParts.filter(m => m.visible))[0];
+    if (pc) { M.pcUsbToggle(); return; }
+    const pw = ray.intersectObjects([chgMesh, usbMesh, usbPlugCable, kcdBody, rocker])[0];
+    if (pw) { if (pw.object.userData.kcd) M.kcdToggle(); else M.usbToggle(); return; }
     const ps = ray.intersectObject(psuMesh)[0];
     if (ps && ps.face && ps.face.normal.y > 0.9) {
       const q = from3(ps.point), lx = q.x - PS.x, ly = q.y - PS.y;
@@ -365,7 +462,7 @@ export function init3d({ S, M, setPot, host }) {
     let n = 0;
     if (hoverId) {
       const root = M.netRoot(hoverId);
-      hitList.forEach(p => { if (M.netRoot(p.id) === root) { dummy.position.copy(to3(p.x, p.y, ptHeight(p) + 0.15)); dummy.updateMatrix(); rings.setMatrixAt(n++, dummy.matrix); } });
+      hitList.forEach(p => { if (M.netRoot(p.id) === root) { dummy.position.copy(pos3(p, 0.15)); dummy.updateMatrix(); rings.setMatrixAt(n++, dummy.matrix); } });
     }
     rings.count = n; rings.instanceMatrix.needsUpdate = true;
   }
@@ -380,10 +477,10 @@ export function init3d({ S, M, setPot, host }) {
   function moveTip(e) { const r = host.getBoundingClientRect(); tip.style.left = Math.min(r.width - 260, e.clientX - r.left + 14) + 'px'; tip.style.top = (e.clientY - r.top + 14) + 'px'; }
 
   function sync() {
-    drawWires(); showNet(); psuTex.redraw();
+    drawWires(); showNet(); psuTex.redraw(); syncPower();
     const pnd = M.pending();
     pendRing.visible = !!pnd; rubber.visible = rubber.visible && !!pnd;
-    if (pnd) { const p = pts.get(pnd); pendRing.position.copy(to3(p.x, p.y, ptHeight(p) + 0.2)); }
+    if (pnd) { const p = pts.get(pnd); pendRing.position.copy(pos3(p, 0.2)); }
   }
   M.onUpdate(sync); sync();
 
@@ -401,7 +498,7 @@ export function init3d({ S, M, setPot, host }) {
     const t = clock.getElapsedTime();
     controls.update();
     tilt.rotation.x = S.tilt * Math.PI / 180;
-    if (lastTilt !== S.tilt) { lastTilt = S.tilt; updateMotorCable(); }
+    if (lastTilt !== S.tilt) { lastTilt = S.tilt; updateMotPins(); placeHits(); drawWires(); showNet(); }
     drum.rotation.z = -angle * Math.PI / 180;                 // horario visto desde el tambor hacia el motor
     knob.rotation.y = -(-135 + S.pot / 4095 * 270) * Math.PI / 180;
     const key = ((S.mj && S.mj.disp) || []).join('');
