@@ -1,0 +1,7 @@
+# simulator builds and local assembly state
+simulator/build/
+simulator/assembly.json
+__pycache__/
+# PlatformIO
+firmware/.pio/
+.DS_Store

@@ -1,5 +1,7 @@
 # BioTilt Rotator — Simulador con armado guiado
 
+> 🇬🇧 **English version:** the whole simulator (page, guided build and firmware) is also available in English in the [`english/`](english/) folder. See [english/README.md](english/README.md).
+
 Arma el circuito del **BioTilt Rotator** (un rotador de tubos de laboratorio) **cable por cable**, en una protoboard 3D, con una explicación de cada concepto de electrónica justo cuando lo necesitas. Al final tendrás el circuito completo funcionando con el **firmware real**, sin comprar nada y sin riesgo de quemar componentes.
 
 Está pensado para personas que **recién empiezan en electrónica**. Cuando termines, puedes armarlo en la vida real con la guía del repositorio **BioTiltRotator_Replicate**.
@@ -50,8 +52,16 @@ python3 simulador/server.py
 Luego abre **http://localhost:8765** en el navegador.
 
 **Otras formas:**
-- **macOS:** doble clic en `abrir-simulador.command`.
-- **VS Code:** Terminal → Run Task… → **Simulador BioTilt**.
+- **macOS:** doble clic en `abrir-simulador.command`. Te pregunta el idioma: **1) Español** o **2) English**.
+- **VS Code:** Terminal → Run Task… → **Simulador BioTilt** (o **BioTilt Simulator (English)**).
+
+### Versión en inglés
+Todo el simulador está traducido en la carpeta [`english/`](english/): la página, el armado guiado, los mensajes de revisión y el firmware (con nombres de variables en inglés). Para abrirla:
+```sh
+cd english
+python3 simulator/server.py
+```
+Luego abre **http://localhost:8765**. Usa el mismo puerto, así que abre una sola versión a la vez.
 
 Para usar otro compilador: `CXX=g++ python3 simulador/server.py`.
 
