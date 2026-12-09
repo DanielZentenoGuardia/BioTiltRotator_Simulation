@@ -51,7 +51,7 @@ From the repository root:
 cd english
 python3 simulator/server.py
 ```
-Then open **http://localhost:8765** in the browser. The Spanish version uses the same port, so run only one at a time.
+Then open **http://localhost:8766** in the browser. The Spanish version uses port 8765, so both can run at the same time without mixing up.
 
 **Other ways:**
 - **macOS:** double-click `english/open-simulator.command`, or double-click `abrir-simulador.command` in the repository root and choose **2) English**.

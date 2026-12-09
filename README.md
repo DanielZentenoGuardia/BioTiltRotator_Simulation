@@ -61,7 +61,7 @@ Todo el simulador está traducido en la carpeta [`english/`](english/): la pági
 cd english
 python3 simulator/server.py
 ```
-Luego abre **http://localhost:8765**. Usa el mismo puerto, así que abre una sola versión a la vez.
+Luego abre **http://localhost:8766**. Usa un puerto distinto al español (8765), así que las dos versiones pueden estar abiertas a la vez sin mezclarse.
 
 Para usar otro compilador: `CXX=g++ python3 simulador/server.py`.
 

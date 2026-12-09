@@ -5,7 +5,7 @@ Builds the firmware (firmware/src/main.cpp or a file in firmware/src/steps/)
 for the computer with the simulated Arduino.h, runs it and connects its I/O
 to the simulator web page. Saving a .cpp rebuilds and restarts it automatically.
 
-Usage:  python3 simulator/server.py [--port 8765]
+Usage:  python3 simulator/server.py [--port 8766]
 """
 import argparse
 import json
@@ -233,7 +233,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=int, default=8766)
     ap.add_argument("--fw", default="main.cpp", help="file inside firmware/src")
     args = ap.parse_args()
     sim.iniciar(args.fw)
